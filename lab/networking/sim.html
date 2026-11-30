@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foundry Hub Network Simulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a field engineer's work order. A patch panel is the navigation; each round is colour-coded by a T568B cable pair. */
+:root{
+  --paper:#E9EDF0; --panel:#FFFFFF; --sunk:#F3F6F8; --ink:#131B23; --muted:#56636E; --line:#C7D0D7;
+  --orange:#D46C12; --green:#1F8546; --blue:#2860C2; --brown:#7A4E2C; --grey:#7D8A95;
+  --ok:#1C7441; --okbg:#E1F2E7; --bad:#B3261E; --badbg:#FBE5E3; --warn:#9A6A00; --warnbg:#FBF0D6;
+  --map-bg:#F7F9FA; --map-zone:#E4EAEE; --map-out:#E3EFE2; --map-wall:#93A1AC;
+  --display:'Barlow Condensed','Arial Narrow',Arial,sans-serif;
+  --body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  --pair:var(--grey);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0E151B; --panel:#17212A; --sunk:#1D2832; --ink:#E5EBEF; --muted:#97A5B0; --line:#2C3A46;
+    --orange:#F08A33; --green:#3FB46A; --blue:#5B8FEA; --brown:#B98257; --grey:#8D9AA5;
+    --ok:#56C784; --okbg:#173325; --bad:#F2776C; --badbg:#3A1C1A; --warn:#E8B23A; --warnbg:#3A2E12;
+    --map-bg:#121B22; --map-zone:#1C2833; --map-out:#17291D; --map-wall:#4A5A67;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0E151B; --panel:#17212A; --sunk:#1D2832; --ink:#E5EBEF; --muted:#97A5B0; --line:#2C3A46;
+  --orange:#F08A33; --green:#3FB46A; --blue:#5B8FEA; --brown:#B98257; --grey:#8D9AA5;
+  --ok:#56C784; --okbg:#173325; --bad:#F2776C; --badbg:#3A1C1A; --warn:#E8B23A; --warnbg:#3A2E12;
+  --map-bg:#121B22; --map-zone:#1C2833; --map-out:#17291D; --map-wall:#4A5A67;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.55}
+h1,h2,h3,h4{font-family:var(--display);font-weight:700;letter-spacing:.01em;line-height:1.05;text-wrap:balance;margin:0;text-transform:uppercase}
+h1{font-size:clamp(2.3rem,6vw,4rem)}
+h2{font-size:clamp(1.8rem,4vw,2.5rem)}
+h3{font-size:1.35rem;letter-spacing:.03em}
+h4{font-size:1.1rem;letter-spacing:.02em}
+p{margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--pair);outline-offset:2px}
+.muted{color:var(--muted)}
+.mono{font-family:var(--mono)}
+.num{font-variant-numeric:tabular-nums}
+
+/* Top bar */
+.top{background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+.top .wrap{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;justify-content:space-between;padding-top:9px;padding-bottom:9px}
+.brand{font-family:var(--mono);font-size:.76rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.brand b{color:var(--ink)}
+.meters{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.meter{display:flex;flex-direction:column;font-family:var(--mono);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.meter strong{font-family:var(--display);font-size:1.45rem;color:var(--ink);letter-spacing:0;font-variant-numeric:tabular-nums;line-height:1}
+.radio{display:flex;gap:6px;align-items:center}
+.radio input{width:150px;padding:6px 9px;font-family:var(--mono);font-size:.82rem;text-transform:uppercase}
+.inclist{display:flex;gap:6px;flex-wrap:wrap}
+.incchip{font-family:var(--mono);font-size:.68rem;letter-spacing:.04em;padding:3px 8px;border-radius:999px;border:1px solid var(--bad);color:var(--bad);background:var(--badbg);cursor:pointer}
+.incchip.res{border-color:var(--ok);color:var(--ok);background:var(--okbg)}
+
+/* Patch panel */
+.panelbar{background:#1A222A;padding:12px 0 0}
+.ports{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.port{all:unset;cursor:pointer;display:flex;flex-direction:column;background:#252F38;border:1px solid #36424D;border-bottom:none;border-radius:4px 4px 0 0;color:#C9D3DA;padding:0 0 10px;overflow:hidden;position:relative}
+.port .wire{display:grid;grid-template-columns:1fr 1fr;height:8px}
+.port .wire span:first-child{background:var(--c)}
+.port .wire span:last-child{background:repeating-linear-gradient(135deg,var(--c) 0 5px,#EEF1F3 5px 9px)}
+.port .pn{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;padding:8px 10px 0;color:#8C99A4}
+.port .lbl{font-family:var(--display);font-weight:600;font-size:1.1rem;text-transform:uppercase;padding:0 10px;line-height:1.1}
+.port .sc{font-family:var(--mono);font-size:.7rem;padding:2px 10px 0;color:#8C99A4}
+.port[aria-current="true"]{background:var(--paper);color:var(--ink)}
+.port[aria-current="true"] .pn,.port[aria-current="true"] .sc{color:var(--muted)}
+.port:focus-visible{outline:3px solid var(--c);outline-offset:-3px}
+@media (max-width:720px){.ports{grid-template-columns:repeat(3,1fr)}.port{border-radius:4px;border-bottom:1px solid #36424D;margin-bottom:8px}}
+
+main{padding:26px 0 70px}
+.view{display:none}
+.view.on{display:block}
+.view > .wrap{display:flex;flex-direction:column;gap:24px}
+.eyebrow{font-family:var(--mono);font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--pair);font-weight:600}
+.lede{font-size:1.06rem;max-width:72ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.tag{display:inline-block;font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);border-radius:3px;padding:2px 7px;color:var(--muted);background:var(--sunk)}
+.tag.pair{border-color:var(--pair);color:var(--pair);background:transparent}
+.mhead{display:grid;grid-template-columns:1fr auto;gap:18px;align-items:end;border-bottom:3px solid var(--pair);padding-bottom:14px}
+.mhead .meta{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-family:var(--mono);font-size:.76rem;color:var(--muted);text-align:right}
+@media (max-width:640px){.mhead{grid-template-columns:1fr}.mhead .meta{align-items:flex-start;text-align:left}}
+.step{display:flex;gap:12px;align-items:baseline}
+.step .n{font-family:var(--display);font-size:2rem;color:var(--pair);line-height:1;min-width:1.4em}
+
+label.f{display:flex;flex-direction:column;gap:4px;font-size:.84rem;color:var(--muted);flex:1;min-width:160px}
+input[type=text],textarea,select{background:var(--sunk);border:1px solid var(--line);border-radius:4px;padding:8px 10px;color:var(--ink)}
+textarea{min-height:120px;resize:vertical;width:100%;line-height:1.5}
+input[type=text]:focus,textarea:focus,select:focus{border-color:var(--pair);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--pair) 25%,transparent)}
+input[type=range]{accent-color:var(--pair);width:100%}
+
+.btn{border:1.5px solid var(--ink);background:var(--ink);color:var(--paper);border-radius:4px;padding:9px 16px;font-weight:600;cursor:pointer;font-size:.92rem}
+.btn:hover{filter:brightness(1.15)}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--ink)}
+.btn.pairbtn{background:var(--pair);border-color:var(--pair);color:#fff}
+.btn.small{padding:5px 10px;font-size:.82rem}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.result{font-family:var(--mono);font-size:.84rem;color:var(--muted)}
+.result b{color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips.col{flex-direction:column;align-items:stretch}
+.chip{border:1.5px solid var(--line);background:var(--sunk);border-radius:999px;padding:5px 13px;font-size:.86rem;font-weight:500;cursor:pointer;line-height:1.3;text-align:left}
+.chips.col .chip{border-radius:6px;padding:10px 13px}
+.chip:hover:not(:disabled){border-color:var(--pair)}
+.chip[aria-pressed="true"]{background:var(--pair);border-color:var(--pair);color:#fff}
+.chip:disabled{cursor:default;opacity:.85}
+.fb{font-size:.88rem;border-radius:4px;padding:9px 11px;display:none}
+.fb.show{display:block}
+.fb.ok{background:var(--okbg);border-left:3px solid var(--ok)}
+.fb.bad{background:var(--badbg);border-left:3px solid var(--bad)}
+.fb.warn{background:var(--warnbg);border-left:3px solid var(--warn)}
+.pill{display:inline-block;font-family:var(--mono);font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.pill.ok{background:var(--okbg);color:var(--ok)}
+.pill.bad{background:var(--badbg);color:var(--bad)}
+.pill.warn{background:var(--warnbg);color:var(--warn)}
+.pill.na{background:var(--sunk);color:var(--muted)}
+
+/* Roles */
+.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.role{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--c);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.role p{font-size:.88rem;color:var(--muted)}
+.member{display:grid;grid-template-columns:1fr 200px;gap:8px}
+@media (max-width:520px){.member{grid-template-columns:1fr}}
+
+/* Work order */
+.wo{display:grid;grid-template-columns:1.4fr 1fr;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.wo-main{padding:26px;display:flex;flex-direction:column;gap:14px}
+.wo-side{background:var(--sunk);border-left:1px dashed var(--line);padding:22px;display:flex;flex-direction:column;gap:12px;font-family:var(--mono);font-size:.84rem}
+.wo-side dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px}
+.wo-side dt{color:var(--muted);text-transform:uppercase;font-size:.7rem;letter-spacing:.06em;padding-top:2px}
+.wo-side dd{margin:0}
+.stamp{align-self:flex-start;font-family:var(--display);font-weight:700;text-transform:uppercase;font-size:1.05rem;letter-spacing:.08em;color:var(--orange);border:2px solid var(--orange);padding:2px 10px;transform:rotate(-3deg);border-radius:3px}
+@media (max-width:760px){.wo{grid-template-columns:1fr}.wo-side{border-left:none;border-top:1px dashed var(--line)}}
+
+/* Incident panel */
+.incident{background:var(--badbg);border:1px solid var(--bad);border-left:6px solid var(--bad);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.incident.res{background:var(--okbg);border-color:var(--ok)}
+.incident .ih{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.incident .code{font-family:var(--mono);font-size:.74rem;letter-spacing:.08em}
+
+/* Tracer */
+.tracer{display:grid;grid-template-columns:300px 1fr;gap:16px}
+@media (max-width:860px){.tracer{grid-template-columns:1fr}}
+.scen{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:.9rem}
+.scen[aria-pressed="true"]{border-color:var(--pair);box-shadow:inset 4px 0 0 var(--pair)}
+.scen:focus-visible{outline:3px solid var(--pair)}
+svg text{font-family:var(--body)}
+.diagram{background:var(--map-bg);border:1px solid var(--line);border-radius:6px;width:100%;height:auto;display:block}
+.tlog{font-family:var(--mono);font-size:.8rem;background:var(--sunk);border-radius:4px;padding:10px;min-height:64px;white-space:pre-wrap}
+
+/* Builder */
+.builder{display:grid;grid-template-columns:1fr 330px;gap:16px;align-items:start}
+@media (max-width:980px){.builder{grid-template-columns:1fr}}
+.mapwrap{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:8px}
+#map{width:100%;height:auto;display:block;touch-action:manipulation;user-select:none}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tool[aria-pressed="true"]{background:var(--pair);color:#fff;border-color:var(--pair)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.76rem;color:var(--muted);font-family:var(--mono)}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.side{display:flex;flex-direction:column;gap:12px}
+.side .card{padding:16px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:.86rem}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-family:var(--mono);font-size:.82rem}
+.budget{height:10px;background:var(--sunk);border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.budget i{display:block;height:100%;background:var(--ok)}
+.budget.over i{background:var(--bad)}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{flex:1;border:none;background:var(--sunk);padding:7px 8px;cursor:pointer;font-size:.86rem;font-weight:500}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--pair);color:#fff}
+.switchrow{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:.88rem}
+.tgl{width:44px;height:24px;border-radius:999px;border:1px solid var(--line);background:var(--sunk);position:relative;cursor:pointer;flex:none}
+.tgl::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:left .15s}
+.tgl[aria-checked="true"]{background:var(--pair);border-color:var(--pair)}
+.tgl[aria-checked="true"]::after{left:22px;background:#fff}
+
+/* Tables */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+table.t{border-collapse:collapse;width:100%}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;font-size:.86rem}
+table.t thead th{font-family:var(--mono);font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);background:var(--sunk);white-space:nowrap}
+table.t tbody th{font-family:var(--display);font-size:1.02rem;text-transform:uppercase;white-space:nowrap}
+table.t tr:last-child td,table.t tr:last-child th{border-bottom:none}
+table.t td.n{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+table.spec{min-width:760px}
+table.spec select{width:100%;font-size:.82rem;padding:6px 7px}
+table.spec select.ok{border-color:var(--ok);background:var(--okbg)}
+table.spec select.bad{border-color:var(--bad);background:var(--badbg)}
+.fix{display:none;font-size:.76rem;color:var(--ok);margin-top:4px;font-family:var(--mono)}
+.fix.show{display:block}
+.chk{font-size:.8rem}
+.chk b{display:block;font-size:.7rem;font-family:var(--mono);text-transform:uppercase;letter-spacing:.04em}
+
+/* Lab */
+.lab{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
+@media (max-width:860px){.lab{grid-template-columns:1fr}}
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.ro{background:var(--sunk);border-radius:5px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;border-left:4px solid var(--line)}
+.ro .k{font-family:var(--mono);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.ro .v{font-family:var(--display);font-size:1.4rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.ro .s{font-size:.78rem;color:var(--muted)}
+.ro.ok{border-left-color:var(--ok)}.ro.bad{border-left-color:var(--bad)}.ro.warn{border-left-color:var(--warn)}
+
+/* Notes */
+.notes{background:var(--panel);border:1px dashed var(--pair);border-radius:6px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.notes .q{font-weight:600}
+.hints{margin:0;padding-left:20px;font-size:.86rem;color:var(--muted)}
+.count{font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+
+/* Debrief */
+.status{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.st{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:6px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.st .v{font-family:var(--display);font-size:1.7rem;font-variant-numeric:tabular-nums;line-height:1}
+.codebox{background:var(--ink);color:var(--paper);border-radius:6px;padding:22px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.codebox .c{font-family:var(--mono);font-size:clamp(1.5rem,5vw,2.6rem);letter-spacing:.08em;font-weight:600}
+.scale{display:flex;gap:6px;flex-wrap:wrap}
+.scale button{width:42px;height:42px;border-radius:6px;border:1.5px solid var(--line);background:var(--sunk);font-family:var(--display);font-size:1.3rem;cursor:pointer}
+.scale button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.mrow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.mrow:last-child{border-bottom:none}
+#reportOut{display:none;font-family:var(--mono);font-size:.78rem;min-height:220px}
+#reportOut.show{display:block}
+footer{border-top:1px solid var(--line);padding:16px 0 28px;font-size:.8rem;color:var(--muted)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:4px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .25s;z-index:30;max-width:90vw}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><b>Patchbay Networks</b> · Foundry Hub simulation · <span id="teamBadge">Team not set</span></div>
+    <div class="meters">
+      <div class="meter">Team score<strong id="total">0</strong></div>
+      <div class="meter">Incident radio
+        <div class="radio"><input type="text" id="incCode" placeholder="Enter code" aria-label="Incident code from your facilitator" autocomplete="off"><button class="btn small" type="button" id="incBtn">Receive</button></div>
+      </div>
+      <div class="meter">Incidents<div class="inclist" id="incList"><span style="text-transform:none;letter-spacing:0">None yet</span></div></div>
+    </div>
+  </div>
+</header>
+
+<nav class="panelbar" aria-label="Rounds">
+  <div class="wrap"><div class="ports" id="ports"></div></div>
+</nav>
+
+<main>
+<!-- ============ TEAM ============ -->
+<section class="view" data-route="team" style="--pair:var(--grey)">
+  <div class="wrap">
+    <div class="wo">
+      <div class="wo-main">
+        <span class="eyebrow" style="color:var(--orange)">Work order NW-0417 · Networking practical</span>
+        <h1>The Foundry Hub goes online</h1>
+        <p class="lede">Ada Okafor is turning a disused foundry in Birmingham into a community tech hub: a café, a co-working floor, a podcast studio, an events hall and a garden. It opens in six weeks. The landlord left one old Wi-Fi access point, with no password. Your team is a Patchbay Networks consultancy crew. Trace how the hub's devices talk, build and test its network, and pick the right wireless kit for the jobs beyond the building.</p>
+        <p class="muted">Your facilitator will announce incidents during the session. When you hear a code, type it into <b>Incident radio</b> at the top of the screen and respond to it. Incidents score extra points.</p>
+      </div>
+      <aside class="wo-side" aria-label="Job details">
+        <span class="stamp">Opens in 6 weeks</span>
+        <dl>
+          <dt>Client</dt><dd>The Foundry Hub CIC</dd>
+          <dt>Contact</dt><dd>Ada Okafor, founder</dd>
+          <dt>Site</dt><dd>Brick mill, 50 m × 28 m, plus garden and car park</dd>
+          <dt>Users</dt><dd>30 members, 40 café guests, staff and events</dd>
+          <dt>Budget</dt><dd>£2,000 for new equipment and cabling</dd>
+          <dt>Crew</dt><dd>3–4 consultants per team, one laptop</dd>
+        </dl>
+      </aside>
+    </div>
+
+    <div class="card stack">
+      <h3>1. Register your crew</h3>
+      <div class="row">
+        <label class="f" for="teamNum" style="max-width:140px">Team number<select id="teamNum"></select></label>
+        <label class="f" for="teamName">Team name<input type="text" id="teamName" placeholder="e.g. The Packet Pushers"></label>
+      </div>
+      <div class="stack" id="memberRows"></div>
+      <p class="muted" style="font-size:.85rem">Teams of three: the Network Architect also takes on the Client Liaison role.</p>
+    </div>
+
+    <div class="stack">
+      <h3>2. Crew roles</h3>
+      <div class="roles" id="roleCards"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card stack">
+        <h3>Intended outcomes</h3>
+        <ol style="margin:0;padding-left:20px">
+          <li>Identify and explain networking</li>
+          <li>Compare and assess networking types</li>
+          <li>Apply techniques associated with networking</li>
+        </ol>
+      </div>
+      <div class="card stack">
+        <h3>How the session runs</h3>
+        <ul style="margin:0;padding-left:20px" class="muted">
+          <li><b>Round 1 · Request trace</b> (Tasks 1–2, materials pp. 1–2)</li>
+          <li><b>Round 2 · Build the floor</b> (Task 3, pp. 2–4 + online research)</li>
+          <li><b>Round 3 · Beyond the building</b> (Task 4, pp. 3–7 + online research)</li>
+          <li><b>Debrief</b>: self-analysis, feedback session, reflection, then show your result code</li>
+        </ul>
+      </div>
+    </div>
+    <div class="actions"><button class="btn" type="button" data-go="round-1" style="background:var(--orange);border-color:var(--orange)">Start Round 1</button></div>
+  </div>
+</section>
+
+<!-- ============ ROUND 1 ============ -->
+<section class="view" data-route="round-1" style="--pair:var(--orange)">
+  <div class="wrap">
+    <div class="mhead">
+      <div class="stack" style="gap:8px">
+        <span class="eyebrow">Round 1 · Tasks 1 and 2 · Clients and servers</span>
+        <h2>Request trace</h2>
+        <p class="lede">Before designing anything, prove you know who asks and who answers. For each event at the hub, pick the client and the server, then send the request. Watch the packets travel and read the reply.</p>
+      </div>
+      <div class="meta"><span class="tag pair">Supporting materials pp. 1–2</span><span>Suggested time: 30 min</span><span>Lead: Network Architect</span></div>
+    </div>
+    <div id="inc-r1"></div>
+
+    <div class="step"><span class="n">A</span><h3>Trace six events</h3></div>
+    <div class="tracer">
+      <div class="stack" id="scenList"></div>
+      <div class="stack">
+        <svg class="diagram" id="traceSvg" viewBox="0 0 720 334" role="img" aria-label="Diagram of hub devices, the router and internet servers"></svg>
+        <div class="row">
+          <label class="f" for="pickClient">Client (asks)<select id="pickClient"></select></label>
+          <label class="f" for="pickServer">Server (answers)<select id="pickServer"></select></label>
+          <button class="btn pairbtn" type="button" id="sendBtn" style="align-self:flex-end">Send request</button>
+        </div>
+        <div class="tlog" id="traceLog" aria-live="polite">Pick an event on the left. Choose the client and server below, or click the diagram: first click sets the client, second sets the server.</div>
+      </div>
+    </div>
+
+    <div class="step"><span class="n">B</span><h3>Phone server lab</h3></div>
+    <p class="muted" style="max-width:75ch">Ada wants to run the hub's booking page on her old Android phone to save on hosting fees. Run at least three experiments: change the number of visitors, the power source and the network. Record what happens over an 8-hour working day.</p>
+    <div class="lab">
+      <div class="card stack">
+        <label class="f" for="labClients" style="color:var(--ink)">Visitors connected at once: <b id="labClientsV">5</b><input type="range" id="labClients" min="1" max="30" value="5"></label>
+        <div class="stack" style="gap:4px"><span style="font-size:.84rem;color:var(--muted)">Power</span><div class="seg" id="labPower"><button type="button" data-v="battery">Battery</button><button type="button" data-v="mains">Mains charger</button></div></div>
+        <div class="stack" style="gap:4px"><span style="font-size:.84rem;color:var(--muted)">Network</span><div class="seg" id="labNet"><button type="button" data-v="wifi">Hub Wi-Fi</button><button type="button" data-v="mobile">Mobile data (4G)</button></div></div>
+        <label class="f" for="labApp">Service the phone runs<select id="labApp"><option value="booking">Booking web page</option><option value="files">Shared file folder</option><option value="game">Game lobby</option></select></label>
+        <button class="btn pairbtn" type="button" id="labRun">Run 8-hour test</button>
+      </div>
+      <div class="stack">
+        <div class="readout" id="labOut"></div>
+        <div class="tablewrap"><table class="t" id="labLog"></table></div>
+      </div>
+    </div>
+
+    <div class="step"><span class="n">C</span><h3>Your recommendation to Ada</h3></div>
+    <div class="card stack">
+      <p style="font-weight:600">Should the hub's live booking site run on Ada's old phone?</p>
+      <div class="chips col" id="verdictChips"></div>
+      <div class="fb" id="verdictFb"></div>
+    </div>
+
+    <div class="step"><span class="n">D</span><h3>Field notes</h3></div>
+    <div class="stack" id="notes-r1"></div>
+    <div class="actions"><button class="btn" type="button" data-go="round-2">Next: Round 2</button></div>
+  </div>
+</section>
+
+<!-- ============ ROUND 2 ============ -->
+<section class="view" data-route="round-2" style="--pair:var(--blue)">
+  <div class="wrap">
+    <div class="mhead">
+      <div class="stack" style="gap:8px">
+        <span class="eyebrow">Round 2 · Task 3 · Connectivity types</span>
+        <h2>Build the floor</h2>
+        <p class="lede">This is the landlord's network: one 802.11g access point in the cupboard, no password, everything on Wi-Fi. Run a test to see what breaks. Then redesign it: run <b>Fast Ethernet</b> cables from the switch, place and channel <b>Wi-Fi 802.11g</b> access points, set security, and test again. Stay within £2,000.</p>
+      </div>
+      <div class="meta"><span class="tag pair">Supporting materials pp. 2–4</span><span class="tag pair">+ online research</span><span>Suggested time: 40 min</span><span>Leads: Cabling, Security</span></div>
+    </div>
+    <div id="inc-r2"></div>
+
+    <div class="builder">
+      <div class="mapwrap">
+        <div class="toolbar">
+          <button class="btn ghost small tool" type="button" data-tool="select" aria-pressed="true">Select</button>
+          <button class="btn ghost small tool" type="button" data-tool="ap" aria-pressed="false">Place access point</button>
+          <span class="muted" style="font-size:.8rem" id="toolHint">Click a device or access point to change it.</span>
+        </div>
+        <svg id="map" viewBox="0 0 600 300" role="img" aria-label="Floor plan of the Foundry Hub with devices, switch and access points"></svg>
+        <div class="legend">
+          <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--orange)" stroke-width="3"/></svg>Fast Ethernet cable</span>
+          <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--blue)" stroke-width="2" stroke-dasharray="4 3"/></svg>Wi-Fi association</span>
+          <span><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" fill="var(--ink)"/></svg>Switch</span>
+          <span><svg width="14" height="14"><polygon points="7,1 13,13 1,13" fill="var(--blue)"/></svg>Access point (channel)</span>
+          <span>1 square = 2 m</span>
+        </div>
+      </div>
+      <div class="side">
+        <div class="card stack" id="selPanel"></div>
+        <div class="card stack">
+          <h4>Network settings</h4>
+          <label class="f" for="secMode">Wi-Fi security<select id="secMode"><option value="open">Open (no password)</option><option value="wep">WEP</option><option value="wpa2">WPA2-Personal</option><option value="wpa3">WPA3-Personal</option></select></label>
+          <label class="f" for="secPass">Passphrase<select id="secPass"><option value="weak">foundry123</option><option value="strong">River-Lantern-Copper-47</option></select></label>
+          <div class="switchrow"><span>Separate guest network from staff and servers</span><button class="tgl" type="button" role="switch" id="tglGuest" aria-checked="false" aria-label="Separate guest network"></button></div>
+          <div class="switchrow"><span>Switch port security (lock unused wall ports)</span><button class="tgl" type="button" role="switch" id="tglPort" aria-checked="false" aria-label="Switch port security"></button></div>
+        </div>
+        <div class="card stack">
+          <div class="row" style="justify-content:space-between"><h4>Budget</h4><span class="mono num" id="budgetTxt"></span></div>
+          <div class="budget" id="budgetBar"><i></i></div>
+          <div class="kv" id="costBreak"></div>
+        </div>
+        <button class="btn pairbtn" type="button" id="runTest">Run network test</button>
+        <div class="result" id="testMeta"></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="row" style="justify-content:space-between"><h3>Test report</h3><span class="result" id="r2best"></span></div>
+      <div class="tablewrap"><table class="t" id="testTable"></table></div>
+      <div class="grid3" id="secResults"></div>
+    </div>
+
+    <div class="stack" id="notes-r2"></div>
+    <div class="actions"><button class="btn ghost" type="button" data-go="round-1">Back: Round 1</button><button class="btn" type="button" data-go="round-3">Next: Round 3</button></div>
+  </div>
+</section>
+
+<!-- ============ ROUND 3 ============ -->
+<section class="view" data-route="round-3" style="--pair:var(--brown)">
+  <div class="wrap">
+    <div class="mhead">
+      <div class="stack" style="gap:8px">
+        <span class="eyebrow">Round 3 · Task 4 · Wireless connectivity</span>
+        <h2>Beyond the building</h2>
+        <p class="lede">Ada's wish list reaches past the Wi-Fi: a tap-to-enter door, wireless studio headsets, a satellite office in a village 8 km away and a pop-up food van. Bench-test five wireless technologies, record your measurements, then deploy the right one for each job.</p>
+      </div>
+      <div class="meta"><span class="tag pair">Supporting materials pp. 3–7</span><span class="tag pair">+ online research</span><span>Suggested time: 35 min</span><span>Lead: Client Liaison records</span></div>
+    </div>
+    <div id="inc-r3"></div>
+
+    <div class="step"><span class="n">A</span><h3>Radio bench</h3></div>
+    <div class="lab">
+      <div class="card stack">
+        <label class="f" for="benchTech">Technology<select id="benchTech"></select></label>
+        <label class="f" for="benchDist">Test distance<select id="benchDist"></select></label>
+        <button class="btn pairbtn" type="button" id="benchRun">Run bench test</button>
+        <p class="muted" style="font-size:.8rem">Measurements vary slightly between runs, as they do in a real lab. Test each technology at several distances to find its limit.</p>
+      </div>
+      <div class="stack">
+        <div class="readout" id="benchOut"></div>
+        <div class="tablewrap" style="max-height:300px;overflow-y:auto"><table class="t" id="benchLog"></table></div>
+      </div>
+    </div>
+
+    <div class="step"><span class="n">B</span><h3>Comparison sheet</h3></div>
+    <p class="muted">Use your bench results and research. Pick the typical published value for each cell.</p>
+    <div class="tablewrap"><table class="t spec" id="specTable"></table></div>
+    <div class="actions">
+      <button class="btn pairbtn" type="button" id="specCheck">Check comparison sheet</button>
+      <button class="btn ghost" type="button" id="specReset">Reset sheet</button>
+      <span class="result" id="specRes"></span>
+    </div>
+
+    <div class="step"><span class="n">C</span><h3>Deploy for Ada's jobs</h3></div>
+    <div class="grid2" id="jobs"></div>
+
+    <div class="stack" id="notes-r3"></div>
+    <div class="actions"><button class="btn ghost" type="button" data-go="round-2">Back: Round 2</button><button class="btn" type="button" data-go="debrief">Next: Debrief</button></div>
+  </div>
+</section>
+
+<!-- ============ DEBRIEF ============ -->
+<section class="view" data-route="debrief" style="--pair:var(--grey)">
+  <div class="wrap">
+    <div class="mhead">
+      <div class="stack" style="gap:8px">
+        <span class="eyebrow" style="color:var(--muted)">Debrief · Self-analysis, feedback and reflection</span>
+        <h2>Hand-over to Ada</h2>
+        <p class="lede">Check your results, answer the self-analysis together, then each crew member scores their own contribution. Show your result code to the facilitator for the class leaderboard.</p>
+      </div>
+      <div class="meta"><span>Self-analysis: 5 min</span><span>Feedback session: 5 min</span><span>Looking back: 5 min</span></div>
+    </div>
+    <div class="status" id="statusGrid"></div>
+    <div class="codebox"><span class="mono" style="font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;opacity:.75">Result code for your facilitator</span><span class="c" id="resultCode">—</span><span style="font-size:.85rem;opacity:.8" id="resultCap"></span></div>
+
+    <div class="card stack">
+      <h3>Self-analysis</h3>
+      <p style="font-weight:600">Did you solve all the tasks?</p>
+      <div class="chips" id="solvedChips"></div>
+      <label class="f" for="selfWhy" style="color:var(--ink)">Why? What helped or held you back?<textarea id="selfWhy" placeholder="e.g. We fixed every device except the studio PC because..."></textarea></label>
+    </div>
+    <div class="card stack">
+      <h3>Looking back on the activity</h3>
+      <label class="f" for="learnt" style="color:var(--ink)">Write down what you feel you have learnt during this session.<textarea id="learnt" placeholder="Three things I now understand about networking are..."></textarea></label>
+      <p style="font-weight:600">Contribution scores (1 = not at all, 5 = fully). Each member scores themselves.</p>
+      <div id="contrib"></div>
+    </div>
+    <div class="card stack">
+      <h3>Team report</h3>
+      <div class="actions"><button class="btn" type="button" id="copyReport">Copy report</button><button class="btn ghost" type="button" id="showReport">Show report text</button><button class="btn ghost" type="button" id="resetAll">Start a new game</button></div>
+      <textarea id="reportOut" readonly aria-label="Report text"></textarea>
+      <div class="fb bad" id="resetConfirm"><b>Clear everything for this team?</b> This cannot be undone. <button class="btn ghost small" type="button" id="resetYes">Yes, clear</button> <button class="btn ghost small" type="button" id="resetNo">Cancel</button></div>
+    </div>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">The Foundry Hub, Patchbay Networks and Ada Okafor are fictional. Figures are typical published values and simplified models for teaching; real performance varies with version, interference and conditions.</div></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ================= SIMULATION CORE (no DOM) ================= -->
+<script id="core">
+var CORE = (function(){
+"use strict";
+function hash(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function noise(seed,lo,hi){const h=hash(seed);return lo+(h%10000)/10000*(hi-lo);}
+function shuffle(arr,seed){const a=arr.slice();let s=hash(seed);for(let i=a.length-1;i>0;i--){s=(Math.imul(s,1664525)+1013904223)>>>0;const j=s%(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+/* ---------- Round 1: tracer ---------- */
+const NODES = {
+  laptop:{t:'Member\'s laptop', x:80, y:54, kind:'client'},
+  staffph:{t:'Staff phone', x:80, y:114, kind:'client'},
+  guestph:{t:'Guest\'s phone', x:80, y:174, kind:'client'},
+  tablet:{t:'Kids\' club tablet', x:80, y:234, kind:'client'},
+  ada:{t:'Ada\'s laptop', x:80, y:294, kind:'client'},
+  nas:{t:'NAS file store', x:300, y:74, kind:'server'},
+  nvr:{t:'CCTV recorder', x:300, y:174, kind:'server'},
+  pi:{t:'Raspberry Pi (Minecraft)', x:300, y:274, kind:'server'},
+  router:{t:'Router (DHCP)', x:470, y:174, kind:'server'},
+  booking:{t:'Booking site (cloud VM)', x:640, y:94, kind:'server'},
+  youtube:{t:'YouTube (Google servers)', x:640, y:254, kind:'server'}
+};
+const SCEN = [
+  {id:'book', t:'A member books a hot desk for tomorrow', c:'laptop', s:'booking', why:'The browser is the client. It sends an HTTP request across the internet to the booking web server, which replies with the confirmation page.'},
+  {id:'cctv', t:'A staff member checks the CCTV from their phone', c:'staffph', s:'nvr', why:'The phone app requests the video; the recorder stores it and serves the stream to any authorised client.'},
+  {id:'yt', t:'A café guest watches a YouTube video', c:'guestph', s:'youtube', why:'YouTube is a server-side service: Google\'s data centres and caching servers store and stream the video. The app on the phone is the client.'},
+  {id:'mc', t:'A child\'s tablet joins the kids\' club Minecraft world', c:'tablet', s:'pi', why:'Size doesn\'t decide the role; software does. The small Raspberry Pi listens for players and keeps the shared game world.'},
+  {id:'dhcp', t:'Ada\'s new laptop joins the network and needs an IP address', c:'ada', s:'router', why:'The laptop broadcasts a DHCP request. The router runs a DHCP server and replies with an address. The router is also a client when it asks the ISP\'s DNS servers for names.'},
+  {id:'up', t:'Ada uploads last night\'s event video to YouTube', c:'ada', s:'youtube', why:'Uploading doesn\'t make Ada\'s laptop a server. It still starts the conversation and sends data for YouTube\'s servers to store and publish.'}
+];
+function tracePath(c,s){
+  if(s==='router') return [c,'router'];
+  return [c,'router',s];
+}
+function traceEval(scen,c,s){
+  if(!c||!s) return {ok:false, reason:'pick'};
+  if(c===s) return {ok:false, reason:'same', msg:'A device cannot send a request to itself across the network. Pick two different devices.'};
+  if(NODES[s].kind==='client') return {ok:false, reason:'refused', msg:NODES[s].t+' has no service listening for this request. Connection refused. A device that only asks for services cannot answer this one.'};
+  if(scen.c===c && scen.s===s) return {ok:true, msg:scen.why};
+  if(scen.s===s) return {ok:false, reason:'wrongclient', msg:'The right server answered, but '+NODES[c].t+' is not the device that started this event. Re-read the event.'};
+  return {ok:false, reason:'wrongserver', msg:NODES[s].t+' replied, but it does not provide this service (404 Not Found). Which server actually holds what the client needs?'};
+}
+function tracePoints(attempts){ return attempts<=1?7:attempts===2?5:3; }
+
+/* ---------- Round 1: phone lab ---------- */
+const APPNEED = {booking:{t:'Booking web page',need:0.5,pub:true},files:{t:'Shared file folder',need:4,pub:false},game:{t:'Game lobby',need:0.3,pub:false}};
+function phoneLab(cfg){
+  const n=cfg.clients, mobile=cfg.net==='mobile', mains=cfg.power==='mains';
+  const app=APPNEED[cfg.app];
+  let temp = 31 + n*0.45 + (mobile?3:0) + (mains?3:0);
+  const throttled = temp>40;
+  const uplink = (mobile?8:40)*(throttled?0.7:1);
+  const per = uplink/n;
+  const drain = 7 + n*0.9 + (mobile?3:0);
+  const hours = mains?8:Math.min(8,100/drain);
+  const died = !mains && 100/drain<8;
+  const battEnd = mains?100:Math.max(0,Math.round(100-drain*8));
+  const pauses = mains?1:3;
+  const reach = mobile?'No inbound connections: carrier-grade NAT':'Only devices on the hub Wi-Fi';
+  let verdict, level;
+  if(died){verdict='Phone died after '+fmtH(hours)+', before the end of the day'; level='bad';}
+  else if(per<app.need){verdict='Too slow: each visitor gets '+per.toFixed(2)+' Mbps, needs '+app.need; level='bad';}
+  else if(app.pub && mobile){verdict='Works, but the public internet cannot reach it'; level='bad';}
+  else if(app.pub){verdict='Works only for a short local demo on the hub Wi-Fi'; level='warn';}
+  else if(throttled||temp>38){verdict='Works, but runs hot: throttling and battery wear'; level='warn';}
+  else {verdict='Works for a small, local, temporary job'; level='ok';}
+  return {n,mobile,mains,app:cfg.app,appT:app.t,temp:Math.round(temp*10)/10,throttled,per,need:app.need,hours,died,battEnd,pauses,reach,verdict,level,power:cfg.power,net:cfg.net};
+}
+function fmtH(h){const m=Math.round(h*60);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min';}
+function labPoints(runs){
+  let p=0; if(runs.length>=3) p+=6; if(runs.some(r=>r.mobile)) p+=6; if(runs.some(r=>r.n>=20)) p+=6; return p;
+}
+const VERDICT = {opts:[
+  {v:'a',t:'Yes: run the live booking site on the phone and save the hosting fee.'},
+  {v:'b',t:'Use the phone only for short demos on the hub\'s own Wi-Fi, on mains power. Host the live booking site on a managed web host or cloud server.'},
+  {v:'c',t:'No: phones can never act as servers.'}], a:'b',
+  why:'Your lab shows a phone can serve a few local clients, so it can be a server. But battery, heat, background limits, carrier-grade NAT and upload speed rule it out for a public site that must run all day.'};
+
+/* ---------- Round 2: floor model ---------- */
+const MAP = {w:50,h:28,scale:10,ox:10,oy:10};
+const ZONES = [
+  {id:'cafe',t:'Café',x0:0,y0:0,x1:18,y1:14,out:false},
+  {id:'cowork',t:'Co-working floor',x0:18,y0:0,x1:38,y1:14,out:false},
+  {id:'studio',t:'Podcast studio',x0:38,y0:0,x1:50,y1:8,out:false},
+  {id:'cupboard',t:'Cupboard',x0:38,y0:8,x1:44,y1:14,out:false},
+  {id:'entrance',t:'Entrance',x0:44,y0:8,x1:50,y1:14,out:false},
+  {id:'hall',t:'Events hall',x0:0,y0:14,x1:26,y1:28,out:false},
+  {id:'garden',t:'Garden',x0:26,y0:14,x1:50,y1:28,out:true}
+];
+const SWITCH = {x:41,y:11};
+const MICRO = {x:16,y:2};
+const BUDGET = 2000;
+const DEVICES = [
+  {id:'till',t:'Café till and card terminal',x:3,y:3,demand:1,critical:true},
+  {id:'guestsA',t:'Café guests, window seats',x:6,y:10,users:20,demand:8,mobile:true,noport:true},
+  {id:'guestsB',t:'Café guests, counter seats',x:14,y:6,users:20,demand:8,mobile:true,noport:true},
+  {id:'desksA',t:'Hot desks, north',x:24,y:4,users:15,demand:9,mobile:true,noport:false},
+  {id:'desksB',t:'Hot desks, south',x:33,y:11,users:15,demand:9,mobile:true,noport:false},
+  {id:'printer',t:'Shared printer',x:20,y:12,demand:2},
+  {id:'nas',t:'NAS file store',x:40,y:13,demand:40},
+  {id:'studio',t:'Studio streaming PC',x:46,y:4,demand:20,critical:true},
+  {id:'lectern',t:'Events hall lectern PC',x:8,y:19,demand:10,critical:true},
+  {id:'camHall',t:'CCTV camera, events hall',x:1,y:27,demand:4,camera:true},
+  {id:'garden',t:'Garden seating',x:36,y:23,users:15,demand:6,mobile:true,noport:true,outdoor:true},
+  {id:'camGate',t:'CCTV camera, car-park gate',x:50,y:27,demand:4,camera:true,outdoor:true,extra:85,cable:112,offmap:true},
+  {id:'event',t:'Open-day visitors, events hall',x:13,y:22,users:60,demand:18,mobile:true,noport:true,incident:'OPENDAY'}
+];
+function zoneAt(x,y){ for(const z of ZONES){ if(x>=z.x0&&x<=z.x1&&y>=z.y0&&y<=z.y1) return z; } return {id:'outside',out:true}; }
+function wallLoss(ax,ay,bx,by){
+  let loss=0, prev=zoneAt(ax,ay); const N=60;
+  for(let i=1;i<=N;i++){ const z=zoneAt(ax+(bx-ax)*i/N, ay+(by-ay)*i/N); if(z.id!==prev.id){ loss += (z.out!==prev.out)?15:6; prev=z; } }
+  return loss;
+}
+function wifiLink(ap,d){
+  const dist = Math.hypot(ap.x-d.x, ap.y-d.y) + (d.extra||0);
+  const apOut = zoneAt(ap.x,ap.y).out;
+  const devOut = !!d.outdoor;
+  const walls = wallLoss(ap.x,ap.y,d.x,d.y);
+  const eff = dist + walls;
+  const range = (apOut && devOut) ? 140 : 38;
+  const f = eff/range;
+  const rate = f<=.3?54: f<=.5?36: f<=.7?24: f<=.85?12: f<=1?6:0;
+  return {rate,dist,walls,eff,range};
+}
+function cableLen(d){ return d.cable || Math.round((Math.abs(SWITCH.x-d.x)+Math.abs(SWITCH.y-d.y))*1.2+5); }
+function chanOverlap(a,b){ return Math.abs(a-b)<5; }
+function activeDevices(st){ return DEVICES.filter(d=>!d.incident || (st.incidents[d.incident])); }
+function costs(st){
+  const lines=[]; let total=0;
+  let cab=0, drops=0, poe=0;
+  activeDevices(st).forEach(d=>{
+    const l=st.links[d.id];
+    if(l==='wired'){ const n=d.users||1; cab += n*(cableLen(d)*1.5+45); drops+=n; }
+    if(l==='wifi' && d.camera){ poe += 60; }
+  });
+  let apc=0; st.aps.forEach(a=>{ if(!a.owned) apc += zoneAt(a.x,a.y).out?180:120; });
+  total = Math.round(cab+poe+apc);
+  return {total, cab:Math.round(cab), drops, poe, apc, over: total>BUDGET};
+}
+function associate(st){
+  const res={};
+  activeDevices(st).forEach(d=>{
+    if(st.links[d.id]!=='wifi') return;
+    let best=null;
+    st.aps.forEach((ap,i)=>{ const L=wifiLink(ap,d); if(L.rate>0 && (!best || L.rate>best.rate || (L.rate===best.rate && L.eff<best.eff))) best=Object.assign({ap:i},L); });
+    res[d.id]=best;
+  });
+  return res;
+}
+function micImpaired(st,ap){ return !!st.incidents.MICROWAVE && Math.hypot(ap.x-MICRO.x,ap.y-MICRO.y)<10 && ap.ch>=5; }
+function runNetworkTest(st){
+  const devs=activeDevices(st);
+  const assoc=associate(st);
+  const n=st.aps.length;
+  // co-channel groups
+  const parent=[...Array(n).keys()];
+  const find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
+  for(let i=0;i<n;i++) for(let j=i+1;j<n;j++){ const a=st.aps[i],b=st.aps[j]; if(chanOverlap(a.ch,b.ch) && Math.hypot(a.x-b.x,a.y-b.y)+wallLoss(a.x,a.y,b.x,b.y)<40) parent[find(i)]=find(j); }
+  const air={};
+  devs.forEach(d=>{ const A=assoc[d.id]; if(!A) return; const ap=st.aps[A.ap]; const m=micImpaired(st,ap)?2:1; const g=find(A.ap); air[g]=(air[g]||0)+ d.demand/(0.45*A.rate)*m; });
+  const apInfo = st.aps.map((ap,i)=>({air:air[find(i)]||0, shared: parent.some((p,j)=>j!==i && find(j)===find(i)), mic:micImpaired(st,ap)}));
+  const rows=[]; let pts=0, max=0;
+  devs.forEach(d=>{
+    const l=st.links[d.id]||'none'; const checks={};
+    if(l==='wired'){
+      const len=cableLen(d);
+      checks.link = len>100 ? {p:false,t:'Cable run '+len+' m: over the 100 m Fast Ethernet limit'} : {p:true,t:'Cable '+len+' m to switch'};
+      const del = len>100?0:Math.min(d.demand,94);
+      checks.thr = {p:del>=0.8*d.demand, t:del.toFixed(1)+' of '+d.demand+' Mbps', v:del};
+      if(d.mobile) checks.mob = {p:false, t: d.noport?'Phones and tablets have no Ethernet port, and users can\'t move':'Users are tied to the desk socket'};
+      if(d.critical) checks.rel = len>100?{p:false,t:'No link'}:{p:true,t:'0 drop-outs, under 1 ms jitter'};
+      if(d.camera) checks.pow = {p:true,t:'Powered over the cable (PoE)'};
+    } else if(l==='wifi'){
+      const A=assoc[d.id];
+      if(!A){ checks.link={p:false,t:'No access point in range'}; checks.thr={p:false,t:'0 of '+d.demand+' Mbps',v:0}; }
+      else {
+        checks.link={p:true,t:'AP '+(A.ap+1)+' at '+A.rate+' Mbps ('+Math.round(A.eff)+' m effective'+(A.walls?', '+A.walls+' m wall loss':'')+')'};
+        const g=apInfo[A.ap].air; const share=Math.min(1,1/Math.max(g,1e-9)); const del=d.demand*share;
+        checks.thr={p:del>=0.8*d.demand, t:del.toFixed(1)+' of '+d.demand+' Mbps'+(g>1?' (airtime '+Math.round(g*100)+'%)':''), v:del};
+      }
+      if(d.mobile) checks.mob={p:!!A, t:A?'Users can move around':'No coverage'};
+      if(d.critical) checks.rel={p:false, t:'Rush-hour test: 2 drop-outs, 40 ms jitter'};
+      if(d.camera) checks.pow={p:true,t:'Needs a separate power socket (+£60)'};
+    } else {
+      checks.link={p:false,t:'Not connected'}; checks.thr={p:false,t:'0 of '+d.demand+' Mbps',v:0};
+    }
+    const ks=Object.keys(checks); const passed=ks.filter(k=>checks[k].p).length;
+    rows.push({d,l,checks,passed,total:ks.length,ok:passed===ks.length});
+    max+=1; pts+=passed/ks.length;
+  });
+  // security
+  const sec=[];
+  const wifiUsed = devs.some(d=>st.links[d.id]==='wifi');
+  let wd;
+  if(!wifiUsed) wd={p:true,t:'No Wi-Fi in use, so nothing to attack over the air.'};
+  else if(st.sec.mode==='open') wd={p:false,t:'Open network: the attacker joined from the car park in seconds and could read unencrypted traffic.'};
+  else if(st.sec.mode==='wep') wd={p:false,t:'WEP cracked in under 5 minutes. WEP has been broken since the early 2000s.'};
+  else if(st.sec.mode==='wpa2' && st.sec.pass==='weak') wd={p:false,t:'WPA2 handshake captured; "foundry123" guessed from a wordlist in 3 minutes.'};
+  else wd={p:true,t:(st.sec.mode==='wpa3'?'WPA3':'WPA2 with a long passphrase')+': attacker could not get in.'};
+  sec.push({id:'wardrive',t:'War-driver in the car park',r:wd});
+  const staffOnWifi = devs.filter(d=>['till','nas','printer','studio','lectern'].includes(d.id) && st.links[d.id]==='wifi');
+  sec.push({id:'guestsep',t:'Guest can reach staff devices',r: st.sec.guest?{p:true,t:'Guests are on their own network. The till and NAS are unreachable from it.'}:{p:false,t:'Guests share one flat network with the '+(staffOnWifi.length?staffOnWifi.map(d=>d.t.toLowerCase()).join(', '):'NAS and till')+'. A guest\'s laptop could probe them.'}});
+  if(st.incidents.HACKER) sec.push({id:'port',t:'Laptop plugged into a spare wall port',r: st.sec.port?{p:true,t:'Port security blocked the unknown device.'}:{p:false,t:'The spare port in the events hall gave the intruder full network access.'}});
+  const secPass=sec.filter(s=>s.r.p).length;
+  const c=costs(st);
+  const devPts = 60*pts/max;
+  const secPts = 15*secPass/sec.length;
+  const budPts = c.over?0:10;
+  const score = Math.round(devPts+secPts+budPts);
+  // incidents
+  const incOk={};
+  if(st.incidents.MICROWAVE){ const cafeWifi=rows.filter(r=>['guestsA','guestsB'].includes(r.d.id)); incOk.MICROWAVE = cafeWifi.every(r=>r.l==='wifi' && r.checks.thr.p); }
+  if(st.incidents.OPENDAY){ const r=rows.find(r=>r.d.id==='event'); incOk.OPENDAY = !!r && r.ok; }
+  if(st.incidents.HACKER){ incOk.HACKER = sec.every(s=>s.r.p); }
+  return {rows,sec,cost:c,score,devPts,secPts,budPts,apInfo,assoc,incOk};
+}
+
+/* ---------- Round 3: wireless ---------- */
+const TECH = {
+  nfc:{t:'NFC',max:0.1,peak:0.424,eff:0.9,setup:[0.05,0.1],freq:'13.56 MHz',power:'Very low',powerN:1},
+  bt:{t:'Bluetooth',max:10,peak:3,eff:0.7,setup:[4,6],freq:'2.4 GHz ISM, frequency hopping',power:'Low',powerN:2},
+  wifi:{t:'Wi-Fi 802.11g',max:140,peak:54,eff:0.45,setup:[2,3.5],freq:'2.4 GHz ISM, channels 1–13',power:'Medium',powerN:3},
+  wimax:{t:'WiMAX 802.16',max:50000,peak:70,eff:0.55,setup:[3,6],freq:'2–11 GHz, e.g. licensed 3.5 GHz',power:'High',powerN:4},
+  lte:{t:'LTE (4G)',max:30000,peak:300,eff:0.35,setup:[0.05,0.1],freq:'Licensed, e.g. 800/1800/2600 MHz',power:'Medium-high',powerN:3}
+};
+const DISTS = [{v:0.04,t:'4 cm'},{v:1,t:'1 m'},{v:10,t:'10 m'},{v:35,t:'35 m'},{v:120,t:'120 m (outdoors)'},{v:1000,t:'1 km'},{v:8000,t:'8 km'},{v:25000,t:'25 km'},{v:60000,t:'60 km'}];
+function bench(tech,dist,run){
+  const T=TECH[tech];
+  let max=T.max; let note='';
+  if(tech==='wifi'){ if(dist<=38) max=38; else {max=140; note='Outdoor line of sight';} }
+  if(tech==='bt') note='Class 2 radio (Class 1 reaches about 100 m)';
+  if(dist>max) return {link:false, tech, dist, note:note||'Beyond range'};
+  const f = dist/max;
+  const rate = T.peak*T.eff*(1-0.65*f)*noise(tech+dist+run,0.9,1.1);
+  const setup = noise('s'+tech+dist+run,T.setup[0],T.setup[1]);
+  if(tech==='lte') note='Idle to active; first network attach takes a few seconds';
+  if(tech==='wimax') note='Needs a base station and, in most bands, a spectrum licence';
+  return {link:true,tech,dist,rate,setup,freq:T.freq,power:T.power,note};
+}
+const SPEC_COLS = [
+  {k:'rate',t:'Data transfer',v:{nfc:'Up to 424 kbps',bt:'1–3 Mbps (BLE up to 2 Mbps)',wifi:'54 Mbps max (about 20–25 real)',wimax:'Up to about 70 Mbps, shared per cell',lte:'Up to 300 Mbps down, 75 up (Cat 5)'}},
+  {k:'dist',t:'Distance',v:{nfc:'Under 10 cm (typically 4 cm)',bt:'About 10 m (Class 2); up to 100 m (Class 1)',wifi:'About 38 m indoors, 140 m outdoors',wimax:'5–15 km typical, up to 50 km line of sight',lte:'1–5 km urban cell, up to about 30 km rural'}},
+  {k:'freq',t:'Frequency',v:{nfc:'13.56 MHz',bt:'2.4 GHz ISM band, frequency hopping',wifi:'2.4 GHz ISM band, channels 1–13',wimax:'2–11 GHz, often licensed 3.5 GHz',lte:'Licensed bands, e.g. 800, 1800, 2600 MHz'}},
+  {k:'setup',t:'Set-up time',v:{nfc:'Under 0.1 s: just tap',bt:'Up to about 6 s to pair',wifi:'A few seconds to scan, join and authenticate',wimax:'Seconds for a device to register with the base station',lte:'Under 100 ms idle to active; first attach takes seconds'}}
+];
+const TECH_KEYS=['nfc','bt','wifi','wimax','lte'];
+const JOBS = [
+  {id:'door',t:'Members tap a phone or card on the entrance reader to get in.',best:'nfc',
+   crit:[['Works at a few centimetres',T=>T.max>=0.04],['Can\'t be triggered from across the room',T=>T.max<=0.2],['Opens in under half a second',T=>T.setup[1]<=0.5],['Runs on the card\'s tiny power',T=>T.powerN<=1]]},
+  {id:'head',t:'Wireless headphones and microphones in the podcast room, about 4 m from the PC.',best:'bt',
+   crit:[['Reaches 4 m',T=>T.max>=4],['At least 1 Mbps for audio',T=>T.peak*T.eff>=1],['Battery lasts a full recording day',T=>T.powerN<=2],['No subscription or licence',T=>!['lte','wimax'].includes(T.key)]]},
+  {id:'members',t:'Internet for 30 members\' laptops across the co-working floor.',best:'wifi',
+   crit:[['Covers about 30 m indoors',T=>T.max>=30],['20 Mbps or more shared',T=>T.peak*T.eff>=20],['Every laptop already supports it',T=>['wifi','bt'].includes(T.key)],['No per-device data plan',T=>T.key!=='lte'],['Installed by the hub, no licence',T=>T.key!=='wimax']]},
+  {id:'village',t:'A private link to a satellite office 8 km away in a village with no fibre.',best:'wimax',alt:'lte',
+   crit:[['Reaches 8 km',T=>T.max>=8000],['20 Mbps or more',T=>T.peak*T.eff>=20],['Link owned by the hub, no monthly data cap',T=>T.key!=='lte'],['Point-to-multipoint base station',T=>T.key==='wimax']]},
+  {id:'van',t:'Card reader and tablet in the food van at markets around the city.',best:'lte',
+   crit:[['Works anywhere in the city',T=>T.max>=1000],['Hands over between cells while moving',T=>T.key==='lte'],['Public network already available in Birmingham',T=>T.key==='lte'],['Enough speed for card payments',T=>T.peak*T.eff>=0.1]]},
+  {id:'backup',t:'The fibre is cut. Keep the café till taking card payments until it is repaired.',best:'lte',incident:'FIBRECUT',
+   crit:[['Doesn\'t use the hub\'s cut fibre line',T=>['lte','wimax'].includes(T.key)],['Available today, no base station to build',T=>T.key==='lte'],['Enough speed for card payments',T=>T.peak*T.eff>=0.1],['Reaches the nearest mast (about 2 km)',T=>T.max>=2000]]}
+];
+TECH_KEYS.forEach(k=>TECH[k].key=k);
+const JOB_WHY = {
+  door:'NFC\'s tiny range is a security feature: the door only opens for a deliberate tap, and the link is set up almost instantly.',
+  head:'Bluetooth is built for low-power personal-area accessories within a few metres.',
+  members:'Wi-Fi gives building-scale coverage and the highest local throughput. In 2026 you would buy Wi-Fi 6 or 7 rather than 802.11g.',
+  village:'WiMAX was designed for long-range fixed wireless broadband between sites. In the UK it has largely been replaced by 4G/5G fixed wireless and point-to-point microwave links.',
+  van:'LTE gives wide-area mobile coverage with handover between cells as the van moves.',
+  backup:'A 4G router or the card terminal\'s own SIM gives an independent path to the payment provider while the fibre is down.'
+};
+function jobTest(job,tech){
+  const T=TECH[tech];
+  const res=job.crit.map(([t,f])=>({t,p:!!f(T)}));
+  const all=res.every(r=>r.p);
+  let partial = !all && job.alt===tech;
+  return {res,all,partial};
+}
+function jobPoints(j){ if(!j||!j.passed) return j&&j.partial?4:0; return j.attempts<=2?7:5; }
+
+/* ---------- Scoring ---------- */
+const NOTE_MIN = 60;
+function r1Score(st){
+  let p=0; SCEN.forEach(s=>{const t=st.r1.traces[s.id]; if(t&&t.ok) p+=tracePoints(t.attempts);});
+  p+=labPoints(st.r1.runs);
+  if(st.r1.verdict===VERDICT.a) p+=10;
+  ['n1','n2','n3'].forEach(k=>{ if(st.filed[k]) p+=10; });
+  return Math.min(100,p);
+}
+function r2Score(st){ return Math.min(100,(st.r2.best||0) + (st.filed.n4?15:0)); }
+function specCorrect(st){ let n=0; TECH_KEYS.forEach(t=>SPEC_COLS.forEach(c=>{ if(st.r3.spec['s-'+t+'-'+c.k]===c.v[t]) n++; })); return n; }
+function r3Score(st){
+  let p=0;
+  if(st.r3.specChecked) p+=specCorrect(st)*2;
+  JOBS.filter(j=>!j.incident).forEach(j=>p+=jobPoints(st.r3.jobs[j.id]));
+  const tested=new Set(st.r3.bench.map(b=>b.tech)); p+=tested.size*2;
+  if(st.filed.n5) p+=15;
+  return Math.min(100,p);
+}
+const INCIDENTS = {
+  DEADPHONE:{code:'DEAD-PHONE',round:1,title:'Phone server died at the open-day demo',story:'Ada ran a booking demo on her phone, on battery, with 15 visitors connected. It died at 13:40 and the demo was lost.',task:'Reproduce it in the Phone server lab (battery, 10 or more visitors), then choose the fix below.'},
+  MICROWAVE:{code:'MICROWAVE',round:2,title:'Café Wi-Fi collapses at lunchtime',story:'The café\'s new microwave sits by the counter. Every lunchtime, guests\' Wi-Fi crawls. Microwave ovens leak energy around 2.45 GHz, the same band as 802.11g.',task:'Re-test. Move access points away from the microwave or change their channel until both café guest zones pass the throughput check.'},
+  OPENDAY:{code:'OPEN-DAY',round:2,title:'Open day: 60 visitors in the events hall',story:'Ada has invited 60 people to an open day in the events hall. They will all be on their phones, posting about it.',task:'A new device group has appeared in the events hall. Give it Wi-Fi coverage and enough capacity, then re-test.'},
+  HACKER:{code:'HACKER',round:2,title:'Intruder on site',story:'A visitor was seen plugging a laptop into a spare network port in the events hall, while a car with an antenna sat in the car park.',task:'Re-test. Every security check, including the wall-port test, must pass.'},
+  FIBRECUT:{code:'FIBRE-CUT',round:3,title:'Roadworks cut the fibre',story:'A digger on the high street has cut the hub\'s fibre line. Openreach says repairs will take two days. The café can\'t take card payments.',task:'A new job has appeared on the deployment board. Choose and test the right backup.'}
+};
+const INC_ALIAS = {}; Object.keys(INCIDENTS).forEach(k=>{ INC_ALIAS[INCIDENTS[k].code.replace(/[^A-Z]/g,'')]=k; });
+function incPoints(st){ return Object.keys(INCIDENTS).filter(k=>st.incidents[k] && st.incidents[k].resolved).length*10; }
+function totalScore(st){ return r1Score(st)+r2Score(st)+r3Score(st)+incPoints(st); }
+function checksum(s){ const h=hash('foundry|'+s); const A='ABCDEFGHJKLMNPQRSTUVWXYZ'; return A[h%24]+A[Math.floor(h/24)%24]; }
+function resultCode(st){
+  const core='T'+st.team.num+'-'+r1Score(st)+'-'+r2Score(st)+'-'+r3Score(st)+'-'+incPoints(st);
+  return core+'-'+checksum(core);
+}
+return {hash,noise,shuffle,NODES,SCEN,tracePath,traceEval,tracePoints,phoneLab,fmtH,labPoints,VERDICT,MAP,ZONES,SWITCH,MICRO,BUDGET,DEVICES,zoneAt,wallLoss,wifiLink,cableLen,activeDevices,costs,associate,micImpaired,runNetworkTest,TECH,TECH_KEYS,DISTS,bench,SPEC_COLS,JOBS,JOB_WHY,jobTest,jobPoints,NOTE_MIN,r1Score,r2Score,r3Score,specCorrect,INCIDENTS,INC_ALIAS,incPoints,totalScore,checksum,resultCode};
+})();
+if(typeof module!=='undefined') module.exports=CORE;
+</script>
+
+<!-- ================= UI ================= -->
+<script>
+(function(){
+"use strict";
+const C = CORE;
+const $ = s=>document.querySelector(s);
+const esc = s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SVGNS='http://www.w3.org/2000/svg';
+const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const ROLES = [
+  {k:'arch',t:'Network Architect',c:'var(--orange)',d:'Leads the design. Decides client and server roles, places access points and plans channels.'},
+  {k:'cable',t:'Cabling Lead',c:'var(--blue)',d:'Owns the wired plan. Watches cable lengths, the 100 m limit and the budget.'},
+  {k:'sec',t:'Security Lead',c:'var(--green)',d:'Owns Wi-Fi security, guest separation and port security. First responder for intruder incidents.'},
+  {k:'liaison',t:'Client Liaison',c:'var(--brown)',d:'Records bench results, writes the field notes and explains decisions to Ada in plain English.'}
+];
+const NOTES = {
+  n1:{r:1,q:'Explain what a client is and what a server is. Use two events from your trace as examples.',hints:['Who starts the conversation, and who waits for requests?','Always on? Fixed address? Many users at once?','Is "server" about the hardware or the software role?']},
+  n2:{r:1,q:'Classify and explain YouTube, and a mobile device in general use, as a client or a server.',hints:['Where are the videos actually stored and streamed from?','What does the YouTube app do?','Does storing photos make a phone a server?']},
+  n3:{r:1,q:'Discuss a mobile device as a server: how feasible is it, and what are its limitations? Quote numbers from your lab runs.',hints:['What worked: hotspot, local sharing, a small demo?','Battery, heat, background limits','Carrier-grade NAT, upload speed, security']},
+  n4:{r:2,q:'Compare Fast Ethernet and Wi-Fi 802.11g by range, speed, mobility and security, using evidence from your network tests. Explain where each should be used.',hints:['100 m cable limit against Wi-Fi range and wall loss','100 Mbps per port against 54 Mbps shared airtime','Who needs to move? Who needs stability?','What did the war-driver do?']},
+  n5:{r:3,q:'Assess and explain potential applications of NFC, Bluetooth, Wi-Fi, WiMAX and LTE. Use your bench results.',hints:['The trade-off between range, data rate and power','Which need infrastructure, a licence or a subscription?','Which are legacy, and what replaced them?']}
+};
+
+/* ---------- State ---------- */
+function blank(){
+  return {
+    team:{num:1,name:'',members:[{name:'',role:'arch'},{name:'',role:'cable'},{name:'',role:'sec'},{name:'',role:'liaison'}]},
+    incidents:{}, notes:{}, filed:{},
+    r1:{traces:{},sel:'book',pick:{},runs:[],verdict:'',lab:{clients:5,power:'battery',net:'wifi',app:'booking'},dpFix:''},
+    r2:{links:Object.fromEntries(C.DEVICES.map(d=>[d.id,'wifi'])), aps:[{x:41,y:9,ch:6,owned:true}], sec:{mode:'open',pass:'weak',guest:false,port:false}, best:0, tests:0, last:null},
+    r3:{bench:[],spec:{},specChecked:false,jobs:{},runs:0},
+    self:{solved:'',why:'',learnt:'',scores:{}}
+  };
+}
+let st = blank();
+function net(){ return Object.assign({}, st.r2, {incidents: st.incidents}); }
+const LS='foundry-hub-sim-v2';
+function save(){ try{localStorage.setItem(LS,JSON.stringify(st));}catch(e){} }
+function load(){ try{const s=JSON.parse(localStorage.getItem(LS)||'null'); if(s&&s.r2) return s;}catch(e){} return null; }
+let lastTest=null;
+let sel={type:null,id:null};
+let tool='select';
+
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2600);}
+
+/* ---------- Ports / routing ---------- */
+const ROUTES=[{r:'team',n:'00',t:'Crew',c:'var(--grey)'},{r:'round-1',n:'01',t:'Request trace',c:'var(--orange)'},{r:'round-2',n:'02',t:'Build the floor',c:'var(--blue)'},{r:'round-3',n:'03',t:'Beyond the building',c:'var(--brown)'},{r:'debrief',n:'04',t:'Debrief',c:'var(--grey)'}];
+function buildPorts(){
+  $('#ports').innerHTML=ROUTES.map(p=>'<button class="port" type="button" data-go="'+p.r+'" id="port-'+p.r+'" style="--c:'+p.c+'"><span class="wire"><span></span><span></span></span><span class="pn">PORT '+p.n+'</span><span class="lbl">'+p.t+'</span><span class="sc" id="psc-'+p.r+'"></span></button>').join('');
+}
+function show(r){
+  if(!ROUTES.some(x=>x.r===r)) r='team';
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.dataset.route===r));
+  document.querySelectorAll('.port').forEach(p=>p.setAttribute('aria-current',p.dataset.go===r?'true':'false'));
+  if(r==='round-2') drawMap();
+  if(r==='debrief') renderDebrief();
+}
+function go(r){ if(location.hash!=='#'+r) location.hash=r; else show(r); window.scrollTo({top:0,behavior:reduced?'auto':'smooth'}); }
+window.addEventListener('hashchange',()=>{show(location.hash.slice(1));window.scrollTo({top:0});});
+
+/* ---------- Team ---------- */
+function renderTeam(){
+  $('#teamNum').innerHTML=[...Array(10)].map((_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('');
+  $('#teamNum').value=st.team.num;
+  $('#teamName').value=st.team.name;
+  $('#memberRows').innerHTML=st.team.members.map((m,i)=>'<div class="member"><label class="f" for="mn'+i+'">Member '+(i+1)+(i===3?' (optional)':'')+'<input type="text" id="mn'+i+'" data-mname="'+i+'" value="'+esc(m.name)+'" placeholder="Name"></label><label class="f" for="mr'+i+'">Role<select id="mr'+i+'" data-mrole="'+i+'">'+ROLES.map(r=>'<option value="'+r.k+'"'+(m.role===r.k?' selected':'')+'>'+r.t+'</option>').join('')+'</select></label></div>').join('');
+  $('#roleCards').innerHTML=ROLES.map(r=>'<div class="role" style="--c:'+r.c+'"><h4>'+r.t+'</h4><p>'+r.d+'</p><span class="mono" style="font-size:.78rem" id="rw-'+r.k+'"></span></div>').join('');
+  updateRoleNames();
+}
+function updateRoleNames(){
+  ROLES.forEach(r=>{const names=st.team.members.filter(m=>m.role===r.k&&m.name.trim()).map(m=>m.name.trim());const el=document.getElementById('rw-'+r.k); if(el) el.textContent=names.length?'Assigned: '+names.join(', '):'Not assigned';});
+  $('#teamBadge').textContent= 'Team '+st.team.num+(st.team.name?' · '+st.team.name:'');
+}
+
+/* ---------- Incidents ---------- */
+function receive(){
+  const raw=$('#incCode').value.toUpperCase().replace(/[^A-Z]/g,'');
+  const k=C.INC_ALIAS[raw];
+  if(!k){toast('Code not recognised. Check the spelling with your facilitator.');return;}
+  if(st.incidents[k]){toast('Already received: '+C.INCIDENTS[k].title);return;}
+  st.incidents[k]={resolved:false,at:Date.now()};
+  $('#incCode').value='';
+  const r=C.INCIDENTS[k].round;
+  toast('Incident received: '+C.INCIDENTS[k].title);
+  renderAll();
+  go('round-'+r);
+}
+function renderIncidents(){
+  const keys=Object.keys(st.incidents);
+  $('#incList').innerHTML = keys.length? keys.map(k=>'<button type="button" class="incchip'+(st.incidents[k].resolved?' res':'')+'" data-goinc="'+k+'">'+C.INCIDENTS[k].code+(st.incidents[k].resolved?' ✓':'')+'</button>').join('') : '<span style="text-transform:none;letter-spacing:0">None yet</span>';
+  [1,2,3].forEach(r=>{
+    const box=$('#inc-r'+r);
+    box.innerHTML = keys.filter(k=>C.INCIDENTS[k].round===r).map(k=>{const I=C.INCIDENTS[k],res=st.incidents[k].resolved;
+      let extra='';
+      if(k==='DEADPHONE'){
+        const opts=[{v:'a',t:'Buy a bigger power bank and switch the phone to mobile data so the public can reach it.'},{v:'b',t:'Keep the phone for short local demos on mains power, and move the live booking page to a hosted server.'},{v:'c',t:'Turn off battery optimisation and leave the phone running 24/7.'}];
+        extra='<div class="chips col">'+opts.map(o=>'<button type="button" class="chip" data-dpfix="'+o.v+'" aria-pressed="'+(st.r1.dpFix===o.v)+'"'+(res?' disabled':'')+'>'+esc(o.t)+'</button>').join('')+'</div><div class="actions"><button class="btn small" type="button" id="dpCheck"'+(res?' disabled':'')+'>Submit fix</button><span class="result" id="dpRes"></span></div>';
+      }
+      return '<div class="incident'+(res?' res':'')+'" id="incp-'+k+'"><div class="ih"><h4>'+(res?'Resolved: ':'Incident: ')+esc(I.title)+'</h4><span class="code">'+I.code+' · '+(res?'+10 points':'10 points available')+'</span></div><p>'+esc(I.story)+'</p><p><b>Your task:</b> '+esc(I.task)+'</p>'+extra+'</div>';}).join('');
+  });
+}
+
+/* ---------- Round 1: tracer ---------- */
+function renderScenList(){
+  $('#scenList').innerHTML=C.SCEN.map((s,i)=>{const t=st.r1.traces[s.id];const pill=t&&t.ok?'<span class="pill ok">+'+C.tracePoints(t.attempts)+'</span>':t&&t.attempts?'<span class="pill bad">'+t.attempts+' tries</span>':'<span class="pill na">To do</span>';
+    return '<button class="scen" type="button" data-scen="'+s.id+'" aria-pressed="'+(st.r1.sel===s.id)+'"><span><b>'+(i+1)+'.</b> '+esc(s.t)+'</span>'+pill+'</button>';}).join('');
+  const opts='<option value="">Choose…</option>'+Object.keys(C.NODES).map(k=>'<option value="'+k+'">'+esc(C.NODES[k].t)+'</option>').join('');
+  $('#pickClient').innerHTML=opts; $('#pickServer').innerHTML=opts;
+  const p=st.r1.pick[st.r1.sel]||{};
+  $('#pickClient').value=p.c||''; $('#pickServer').value=p.s||'';
+  const t=st.r1.traces[st.r1.sel];
+  const locked=!!(t&&t.ok);
+  $('#pickClient').disabled=locked; $('#pickServer').disabled=locked; $('#sendBtn').disabled=locked;
+  if(locked){ const sc=C.SCEN.find(x=>x.id===st.r1.sel); $('#traceLog').textContent='Solved. '+sc.why; }
+}
+function drawTrace(highlight){
+  const svg=$('#traceSvg'); const N=C.NODES; let h='';
+  h+='<text x="80" y="16" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono">HUB DEVICES</text>';
+  h+='<text x="300" y="16" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono">HUB SERVERS</text>';
+  h+='<text x="640" y="16" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono">INTERNET</text>';
+  h+='<rect x="565" y="28" width="150" height="300" rx="24" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/>';
+  Object.keys(N).forEach(k=>{ if(k!=='router') h+='<line x1="'+N[k].x+'" y1="'+N[k].y+'" x2="'+N.router.x+'" y2="'+N.router.y+'" stroke="var(--line)" stroke-width="1.5"/>'; });
+  const p=st.r1.pick[st.r1.sel]||{};
+  Object.keys(N).forEach(k=>{const n=N[k]; const isC=p.c===k, isS=p.s===k;
+    const stroke=isC?'var(--orange)':isS?'var(--green)':'var(--muted)';
+    const fill=n.kind==='server'?'var(--panel)':'var(--sunk)';
+    h+='<g data-node="'+k+'" style="cursor:pointer"><rect x="'+(n.x-62)+'" y="'+(n.y-16)+'" width="124" height="32" rx="'+(n.kind==='server'?3:16)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+(isC||isS?3:1.2)+'"/><text x="'+n.x+'" y="'+(n.y+4)+'" text-anchor="middle" font-size="10.5" fill="var(--ink)">'+esc(n.t)+'</text>'+(isC?'<text x="'+n.x+'" y="'+(n.y-21)+'" text-anchor="middle" font-size="9" fill="var(--orange)" font-family="IBM Plex Mono">CLIENT</text>':'')+(isS?'<text x="'+n.x+'" y="'+(n.y-21)+'" text-anchor="middle" font-size="9" fill="var(--green)" font-family="IBM Plex Mono">SERVER</text>':'')+'</g>';});
+  h+='<circle id="pkt" r="7" cx="-20" cy="-20" fill="var(--orange)"/>';
+  svg.innerHTML=h;
+}
+function animatePath(keys,color,dur){
+  return new Promise(res=>{
+    const pkt=document.getElementById('pkt'); if(!pkt){res();return;}
+    pkt.setAttribute('fill',color);
+    const pts=keys.map(k=>C.NODES[k]);
+    if(reduced){ const e=pts[pts.length-1]; pkt.setAttribute('cx',e.x); pkt.setAttribute('cy',e.y); setTimeout(res,150); return; }
+    const segs=[]; let L=0; for(let i=1;i<pts.length;i++){const d=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);segs.push(d);L+=d;}
+    const t0=performance.now();
+    function f(now){ let u=Math.min(1,(now-t0)/dur); let d=u*L, i=0; while(i<segs.length-1 && d>segs[i]){d-=segs[i];i++;} const a=pts[i],b=pts[i+1],r=segs[i]?d/segs[i]:1; pkt.setAttribute('cx',a.x+(b.x-a.x)*r); pkt.setAttribute('cy',a.y+(b.y-a.y)*r); if(u<1) requestAnimationFrame(f); else res(); }
+    requestAnimationFrame(f);
+  });
+}
+let sending=false;
+async function sendTrace(){
+  if(sending) return;
+  const sc=C.SCEN.find(x=>x.id===st.r1.sel); const p=st.r1.pick[sc.id]||{};
+  const ev=C.traceEval(sc,p.c,p.s);
+  if(ev.reason==='pick'){toast('Pick a client and a server first.');return;}
+  if(ev.reason==='same'){ $('#traceLog').textContent=ev.msg; return; }
+  sending=true;
+  const t=st.r1.traces[sc.id]||{attempts:0,ok:false}; t.attempts++; st.r1.traces[sc.id]=t;
+  const path=C.tracePath(p.c,p.s);
+  $('#traceLog').textContent='→ REQUEST  '+C.NODES[p.c].t+' → '+path.slice(1).map(k=>C.NODES[k].t).join(' → ');
+  await animatePath(path,'var(--orange)',1100);
+  if(ev.ok){
+    $('#traceLog').textContent+='\n← RESPONSE 200 OK from '+C.NODES[p.s].t;
+    await animatePath(path.slice().reverse(),'var(--green)',1100);
+    t.ok=true;
+    $('#traceLog').textContent+='\n\nCorrect. '+ev.msg;
+    toast('Trace solved: +'+C.tracePoints(t.attempts));
+  } else {
+    $('#traceLog').textContent+='\n✕ '+ev.msg;
+    const pkt=document.getElementById('pkt'); if(pkt) pkt.setAttribute('fill','var(--bad)');
+  }
+  sending=false; renderAll();
+}
+
+/* ---------- Round 1: lab ---------- */
+function renderLab(){
+  const L=st.r1.lab;
+  $('#labClients').value=L.clients; $('#labClientsV').textContent=L.clients;
+  document.querySelectorAll('#labPower button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===L.power));
+  document.querySelectorAll('#labNet button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===L.net));
+  $('#labApp').value=L.app;
+  const r=st.r1.runs[st.r1.runs.length-1] || C.phoneLab(L);
+  const fresh=!st.r1.runs.length;
+  $('#labOut').innerHTML=
+    ro('Battery at 18:00', r.mains?'On charger':(r.died?'Dead':r.battEnd+'%'), r.died?'Died after '+C.fmtH(r.hours):'Started at 100% at 10:00', r.died?'bad':r.mains?'warn':'ok')+
+    ro('Phone temperature', r.temp+' °C', r.throttled?'Over 40 °C: CPU throttled':'Throttles above 40 °C', r.throttled?'bad':r.temp>38?'warn':'ok')+
+    ro('Speed per visitor', r.per.toFixed(2)+' Mbps', 'Needs '+r.need+' Mbps for '+r.appT.toLowerCase(), r.per>=r.need?'ok':'bad')+
+    ro('Who can reach it', r.mobile?'Nobody outside':'Hub Wi-Fi only', r.reach, r.mobile?'bad':'warn')+
+    ro('Background pauses', r.pauses+'×', 'Android paused the server app to save power', r.pauses>1?'warn':'ok')+
+    ro('Verdict', '', r.verdict, r.level);
+  $('#labOut').style.opacity = fresh?'.55':'1';
+  $('#labOut').setAttribute('aria-label', fresh?'Preview before any test run':'Latest test result');
+  const runs=st.r1.runs;
+  $('#labLog').innerHTML='<thead><tr><th>Run</th><th>Visitors</th><th>Power</th><th>Network</th><th>Service</th><th>Battery</th><th>Temp</th><th>Mbps each</th><th>Verdict</th></tr></thead><tbody>'+
+    (runs.length?runs.map((r,i)=>'<tr><td class="n">'+(i+1)+'</td><td class="n">'+r.n+'</td><td>'+(r.mains?'Mains':'Battery')+'</td><td>'+(r.mobile?'4G':'Wi-Fi')+'</td><td>'+esc(r.appT)+'</td><td class="n">'+(r.mains?'—':r.died?'Died '+C.fmtH(r.hours):r.battEnd+'%')+'</td><td class="n">'+r.temp+'</td><td class="n">'+r.per.toFixed(2)+'</td><td><span class="pill '+r.level+'">'+esc(r.verdict)+'</span></td></tr>').join(''):'<tr><td colspan="9" class="muted">No runs yet. The readout above previews the current settings.</td></tr>')+'</tbody>';
+}
+function ro(k,v,s,cls){return '<div class="ro '+cls+'"><span class="k">'+k+'</span>'+(v?'<span class="v">'+esc(v)+'</span>':'')+'<span class="s">'+esc(s)+'</span></div>';}
+function runLab(){
+  const r=C.phoneLab(st.r1.lab); st.r1.runs.push(r); if(st.r1.runs.length>12) st.r1.runs.shift();
+  if(st.incidents.DEADPHONE && !st.incidents.DEADPHONE.resolved && r.power==='battery' && r.n>=10){ st.incidents.DEADPHONE.reproduced=true; toast('Incident reproduced. Now submit your fix.'); }
+  renderAll();
+}
+
+/* ---------- Round 1: verdict ---------- */
+function renderVerdict(){
+  const done=!!st.r1.verdict;
+  $('#verdictChips').innerHTML=C.VERDICT.opts.map(o=>'<button type="button" class="chip" data-verdict="'+o.v+'" aria-pressed="'+(st.r1.verdict===o.v)+'"'+(done?' disabled':'')+'>'+esc(o.t)+'</button>').join('');
+  const fb=$('#verdictFb');
+  if(!done){fb.className='fb';return;}
+  const ok=st.r1.verdict===C.VERDICT.a;
+  fb.className='fb show '+(ok?'ok':'bad');
+  fb.innerHTML=(ok?'<b>Ada agrees. +10</b> ':'<b>Ada isn\'t convinced.</b> The better advice is the second option. ')+esc(C.VERDICT.why);
+  if(st.r1.runs.length<1 && !ok) fb.innerHTML+=' Run the lab to see why.';
+}
+
+/* ---------- Notes ---------- */
+function renderNotes(){
+  [1,2,3].forEach(r=>{
+    const ids=Object.keys(NOTES).filter(k=>NOTES[k].r===r);
+    $('#notes-r'+r).innerHTML='<div class="step"><span class="n" style="font-size:1.4rem">✎</span><h3>Field notes</h3></div>'+ids.map(id=>{const n=NOTES[id];const pts=r===1?10:15;return '<div class="notes"><span class="eyebrow">Field note · '+pts+' points</span><p class="q">'+esc(n.q)+'</p><ul class="hints">'+n.hints.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul><textarea id="'+id+'" data-note="'+id+'" placeholder="Write in full sentences. Your facilitator will review these in the feedback session."'+(st.filed[id]?' readonly':'')+'>'+esc(st.notes[id]||'')+'</textarea><div class="actions"><button class="btn pairbtn small" type="button" data-file="'+id+'"'+(st.filed[id]?' disabled':'')+'>'+(st.filed[id]?'Filed':'File note')+'</button>'+(st.filed[id]?'<button class="btn ghost small" type="button" data-unfile="'+id+'">Edit</button>':'')+'<span class="count" id="cnt-'+id+'"></span></div></div>';}).join('');
+    ids.forEach(updateCount);
+  });
+}
+function updateCount(id){const el=document.getElementById('cnt-'+id); if(!el) return; const len=(st.notes[id]||'').trim().length; el.textContent=st.filed[id]?'Filed: +'+(NOTES[id].r===1?10:15)+' points':len<C.NOTE_MIN?'At least '+C.NOTE_MIN+' characters ('+len+' so far)':'Ready to file';}
+
+/* ---------- Round 2: map ---------- */
+const M=C.MAP;
+const px=x=>M.ox+x*M.scale, py=y=>M.oy+y*M.scale;
+function drawMap(){
+  const svg=$('#map'); if(!svg) return; let h='';
+  const assoc=C.associate(net());
+  const res=lastTest;
+  // grid
+  h+='<rect x="0" y="0" width="600" height="300" fill="var(--map-bg)"/>';
+  C.ZONES.forEach(z=>{h+='<rect x="'+px(z.x0)+'" y="'+py(z.y0)+'" width="'+(z.x1-z.x0)*M.scale+'" height="'+(z.y1-z.y0)*M.scale+'" fill="'+(z.out?'var(--map-out)':'var(--map-zone)')+'" stroke="var(--map-wall)" stroke-width="'+(z.out?1:2.2)+'"'+(z.out?' stroke-dasharray="4 3"':'')+'/><text x="'+(px(z.x0)+5)+'" y="'+(py(z.y0)+13)+'" font-size="10" fill="var(--muted)" font-family="IBM Plex Mono">'+esc(z.t.toUpperCase())+'</text>';});
+  let g=''; for(let x=0;x<=M.w;x+=2) g+='M'+px(x)+' '+py(0)+'V'+py(M.h); for(let y=0;y<=M.h;y+=2) g+='M'+px(0)+' '+py(y)+'H'+px(M.w);
+  h+='<path d="'+g+'" stroke="var(--ink)" stroke-opacity=".05" stroke-width="1"/>';
+  // drive
+  h+='<path d="M'+px(50)+' '+py(27)+' H 590" stroke="var(--map-wall)" stroke-width="1.5" stroke-dasharray="2 4"/><text x="'+(px(50)+6)+'" y="'+py(19)+'" font-size="9.5" fill="var(--muted)" font-family="IBM Plex Mono"><tspan x="'+(px(50)+6)+'">TO CAR PARK →</tspan><tspan x="'+(px(50)+6)+'" dy="12">gate 85 m</tspan><tspan x="'+(px(50)+6)+'" dy="12">cable 112 m</tspan></text>';
+  if(st.incidents.MICROWAVE) h+='<g><rect x="'+(px(C.MICRO.x)-7)+'" y="'+(py(C.MICRO.y)-6)+'" width="14" height="12" fill="var(--bad)"/><text x="'+px(C.MICRO.x)+'" y="'+(py(C.MICRO.y)+18)+'" font-size="9" text-anchor="middle" fill="var(--bad)" font-family="IBM Plex Mono">MICROWAVE</text><circle cx="'+px(C.MICRO.x)+'" cy="'+py(C.MICRO.y)+'" r="'+10*M.scale+'" fill="var(--bad)" fill-opacity=".05" stroke="var(--bad)" stroke-opacity=".35" stroke-dasharray="3 3"/></g>';
+  // coverage
+  st.r2.aps.forEach(a=>{h+='<circle cx="'+px(a.x)+'" cy="'+py(a.y)+'" r="'+38*M.scale+'" fill="var(--blue)" fill-opacity=".035" stroke="var(--blue)" stroke-opacity=".18"/>';});
+  // links
+  const devs=C.activeDevices(net());
+  devs.forEach(d=>{const l=st.r2.links[d.id]; const dx=d.offmap?575:px(d.x), dy=d.offmap?py(27):py(d.y);
+    if(l==='wired'){ const too=C.cableLen(d)>100; h+='<polyline points="'+px(C.SWITCH.x)+','+py(C.SWITCH.y)+' '+dx+','+py(C.SWITCH.y)+' '+dx+','+dy+'" fill="none" stroke="'+(too?'var(--bad)':'var(--orange)')+'" stroke-width="2.5" stroke-opacity=".85"/>'; }
+    if(l==='wifi'){ const A=assoc[d.id]; if(A){const ap=st.r2.aps[A.ap]; h+='<line x1="'+px(ap.x)+'" y1="'+py(ap.y)+'" x2="'+dx+'" y2="'+dy+'" stroke="var(--blue)" stroke-width="1.6" stroke-dasharray="4 3"/>';} }
+  });
+  // switch
+  h+='<rect x="'+(px(C.SWITCH.x)-7)+'" y="'+(py(C.SWITCH.y)-7)+'" width="14" height="14" fill="var(--ink)"/><text x="'+px(C.SWITCH.x)+'" y="'+(py(C.SWITCH.y)+19)+'" font-size="9" text-anchor="middle" fill="var(--ink)" font-family="IBM Plex Mono">SWITCH</text>';
+  // devices
+  devs.forEach(d=>{
+    const row=res&&res.rows.find(r=>r.d.id===d.id);
+    const stroke=row?(row.ok?'var(--ok)':'var(--bad)'):'var(--ink)';
+    const dx=d.offmap?575:px(d.x), dy=d.offmap?py(27):py(d.y);
+    const isSel=sel.type==='dev'&&sel.id===d.id;
+    const r=d.users?9:6.5;
+    h+='<g data-dev="'+d.id+'" style="cursor:pointer" tabindex="0" role="button" aria-label="'+esc(d.t)+'">'+(isSel?'<circle cx="'+dx+'" cy="'+dy+'" r="'+(r+6)+'" fill="none" stroke="var(--pair)" stroke-width="2"/>':'')+'<circle cx="'+dx+'" cy="'+dy+'" r="'+r+'" fill="var(--panel)" stroke="'+stroke+'" stroke-width="'+(row?3:1.8)+'"/>'+(d.users?'<text x="'+dx+'" y="'+(dy+3.5)+'" font-size="9" text-anchor="middle" fill="var(--ink)" font-weight="600">'+d.users+'</text>':'')+'<text x="'+dx+'" y="'+(dy-r-4)+'" font-size="9" text-anchor="middle" fill="var(--ink)">'+esc(shortName(d))+'</text></g>';
+  });
+  // APs
+  st.r2.aps.forEach((a,i)=>{const isSel=sel.type==='ap'&&sel.id===i; const info=res&&res.apInfo[i]; const imp=C.micImpaired(net(),a);
+    h+='<g data-ap="'+i+'" style="cursor:pointer" tabindex="0" role="button" aria-label="Access point '+(i+1)+', channel '+a.ch+'">'+(isSel?'<circle cx="'+px(a.x)+'" cy="'+py(a.y)+'" r="15" fill="none" stroke="var(--pair)" stroke-width="2"/>':'')+'<polygon points="'+px(a.x)+','+(py(a.y)-10)+' '+(px(a.x)+9)+','+(py(a.y)+7)+' '+(px(a.x)-9)+','+(py(a.y)+7)+'" fill="'+(imp?'var(--bad)':'var(--blue)')+'"/><text x="'+px(a.x)+'" y="'+(py(a.y)+5)+'" font-size="8.5" text-anchor="middle" fill="#fff" font-weight="600">'+a.ch+'</text><text x="'+(px(a.x)+11)+'" y="'+(py(a.y)-6)+'" font-size="9" fill="var(--blue)" font-family="IBM Plex Mono">AP'+(i+1)+(info&&info.air>1?' '+Math.round(info.air*100)+'%':'')+'</text></g>';});
+  svg.innerHTML=h;
+}
+function shortName(d){return ({till:'Till',guestsA:'Guests',guestsB:'Guests',desksA:'Desks N',desksB:'Desks S',printer:'Printer',nas:'NAS',studio:'Studio PC',lectern:'Lectern',camHall:'CCTV',garden:'Garden',camGate:'Gate CCTV',event:'Open day'})[d.id]||d.t;}
+function svgPoint(evt){const svg=$('#map');const pt=svg.createSVGPoint();pt.x=evt.clientX;pt.y=evt.clientY;const p=pt.matrixTransform(svg.getScreenCTM().inverse());return {x:(p.x-M.ox)/M.scale,y:(p.y-M.oy)/M.scale};}
+function mapClick(e){
+  const dg=e.target.closest('[data-dev]'), ag=e.target.closest('[data-ap]');
+  if(dg){sel={type:'dev',id:dg.dataset.dev};renderSel();drawMap();return;}
+  if(ag){sel={type:'ap',id:Number(ag.dataset.ap)};renderSel();drawMap();return;}
+  if(tool==='ap'){
+    const p=svgPoint(e); if(p.x<0||p.x>M.w||p.y<0||p.y>M.h){toast('Place access points inside the site.');return;}
+    if(st.r2.aps.length>=6){toast('Six access points is the most this switch can power.');return;}
+    st.r2.aps.push({x:Math.round(p.x),y:Math.round(p.y),ch:6,owned:false});
+    sel={type:'ap',id:st.r2.aps.length-1}; lastTest=null; setTool('select'); renderAll(); return;
+  }
+  sel={type:null,id:null}; renderSel(); drawMap();
+}
+function setTool(t){tool=t;document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));$('#toolHint').textContent=t==='ap'?'Click anywhere on the plan to place a new access point (£120 indoors, £180 outdoors).':'Click a device or access point to change it.';}
+function renderSel(){
+  const P=$('#selPanel');
+  if(sel.type==='dev'){
+    const d=C.DEVICES.find(x=>x.id===sel.id); const l=st.r2.links[d.id]; const A=C.associate(net())[d.id];
+    const len=C.cableLen(d); const n=d.users||1; const cost=Math.round(n*(len*1.5+45));
+    P.innerHTML='<h4>'+esc(d.t)+'</h4><dl class="kv"><dt>Needs</dt><dd>'+d.demand+' Mbps'+(d.users?' for '+d.users+' users':'')+'</dd>'+(d.mobile?'<dt>Users</dt><dd>Move around'+(d.noport?'; phones and tablets':'')+'</dd>':'')+(d.critical?'<dt>Priority</dt><dd>Must not drop out</dd>':'')+(d.camera?'<dt>Power</dt><dd>Camera needs power</dd>':'')+'<dt>Cable run</dt><dd>'+len+' m'+(len>100?' (over 100 m)':'')+(n>1?' × '+n+' sockets':'')+'</dd><dt>Cable cost</dt><dd>£'+cost.toLocaleString('en-GB')+'</dd><dt>Best Wi-Fi</dt><dd>'+(A?'AP'+(A.ap+1)+' at '+A.rate+' Mbps':'No access point in range')+'</dd></dl><div class="seg" role="group" aria-label="Connection type"><button type="button" data-link="wired" aria-pressed="'+(l==='wired')+'">Fast Ethernet</button><button type="button" data-link="wifi" aria-pressed="'+(l==='wifi')+'">Wi-Fi 802.11g</button></div>';
+  } else if(sel.type==='ap' && st.r2.aps[sel.id]){
+    const a=st.r2.aps[sel.id]; const z=C.zoneAt(a.x,a.y);
+    P.innerHTML='<h4>Access point '+(sel.id+1)+'</h4><dl class="kv"><dt>Location</dt><dd>'+esc(z.t||'Outside')+' ('+a.x+' m, '+a.y+' m)</dd><dt>Cost</dt><dd>'+(a.owned?'Landlord\'s, free':'£'+(z.out?180:120))+'</dd><dt>Range</dt><dd>~38 m indoors, ~140 m outdoors; walls reduce it</dd></dl><label class="f" for="apCh">Channel (2.4 GHz)<select id="apCh">'+[...Array(13)].map((_,i)=>'<option value="'+(i+1)+'"'+(a.ch===i+1?' selected':'')+'>'+(i+1)+([1,6,11].includes(i+1)?' (non-overlapping)':'')+'</option>').join('')+'</select></label><p class="muted" style="font-size:.8rem">Nearby access points on overlapping channels share airtime. Channels 1, 6 and 11 don\'t overlap.</p><div class="row"><span class="muted" style="font-size:.82rem">Move:</span>'+['←','↑','↓','→'].map((ar,i)=>'<button class="btn ghost small" type="button" data-move="'+i+'" aria-label="Move access point '+['left','up','down','right'][i]+' 2 m">'+ar+'</button>').join('')+'<button class="btn ghost small" type="button" id="apDel" style="margin-left:auto">Remove</button></div>';
+  } else {
+    P.innerHTML='<h4>Nothing selected</h4><p class="muted" style="font-size:.88rem">Click a device on the plan to choose Fast Ethernet or Wi-Fi, or click an access point to set its channel. Use <b>Place access point</b> to add more coverage.</p><p class="muted" style="font-size:.82rem">Numbers in circles show how many people share that device group.</p>';
+  }
+}
+function renderBudget(){
+  const c=C.costs(net());
+  $('#budgetTxt').textContent='£'+c.total.toLocaleString('en-GB')+' of £'+C.BUDGET.toLocaleString('en-GB');
+  $('#budgetBar').classList.toggle('over',c.over);
+  $('#budgetBar').querySelector('i').style.width=Math.min(100,c.total/C.BUDGET*100)+'%';
+  $('#costBreak').innerHTML='<dt>Cabling</dt><dd>£'+c.cab.toLocaleString('en-GB')+' ('+c.drops+' sockets)</dd><dt>Access points</dt><dd>£'+c.apc+'</dd><dt>Camera power</dt><dd>£'+c.poe+'</dd>';
+  document.querySelectorAll('#secMode').forEach(s=>s.value=st.r2.sec.mode);
+  $('#secPass').value=st.r2.sec.pass;
+  $('#secPass').disabled = st.r2.sec.mode==='open';
+  $('#tglGuest').setAttribute('aria-checked',st.r2.sec.guest);
+  $('#tglPort').setAttribute('aria-checked',st.r2.sec.port);
+}
+function doTest(){
+  const r=C.runNetworkTest(net()); lastTest=r; st.r2.tests++;
+  if(r.score>st.r2.best) st.r2.best=r.score;
+  Object.keys(r.incOk).forEach(k=>{ if(r.incOk[k] && st.incidents[k] && !st.incidents[k].resolved){ st.incidents[k].resolved=true; toast('Incident resolved: '+C.INCIDENTS[k].title+' (+10)'); } });
+  st.r2.last={score:r.score,at:Date.now()};
+  renderAll(); drawMap();
+  if(!Object.keys(r.incOk).some(k=>r.incOk[k])) toast('Test '+st.r2.tests+' complete: '+r.score+' / 85 for the build.');
+}
+function renderTestTable(){
+  const r=lastTest;
+  $('#r2best').innerHTML='Best build score <b>'+st.r2.best+' / 85</b> · '+st.r2.tests+' test'+(st.r2.tests===1?'':'s')+' run';
+  if(!r){ $('#testTable').innerHTML='<tbody><tr><td class="muted">No test run since your last change. Press <b>Run network test</b>.</td></tr></tbody>'; $('#secResults').innerHTML=''; $('#testMeta').textContent=''; return; }
+  $('#testMeta').innerHTML='This test: devices <b>'+Math.round(r.devPts)+'/60</b>, security <b>'+Math.round(r.secPts)+'/15</b>, budget <b>'+r.budPts+'/10</b> = <b>'+r.score+'/85</b>';
+  const K=[['link','Link'],['thr','Throughput'],['mob','Mobility'],['rel','Reliability'],['pow','Power']];
+  $('#testTable').innerHTML='<thead><tr><th>Device</th><th>Connection</th>'+K.map(k=>'<th>'+k[1]+'</th>').join('')+'<th>Result</th></tr></thead><tbody>'+
+    r.rows.map(row=>'<tr><th scope="row" style="font-family:var(--body);font-size:.86rem;text-transform:none;white-space:normal">'+esc(row.d.t)+'</th><td>'+(row.l==='wired'?'Fast Ethernet':row.l==='wifi'?'Wi-Fi':'None')+'</td>'+K.map(k=>{const c=row.checks[k[0]];return '<td class="chk">'+(c?'<b style="color:'+(c.p?'var(--ok)':'var(--bad)')+'">'+(c.p?'Pass':'Fail')+'</b>'+esc(c.t):'<span class="muted">—</span>')+'</td>';}).join('')+'<td><span class="pill '+(row.ok?'ok':'bad')+'">'+row.passed+'/'+row.total+'</span></td></tr>').join('')+'</tbody>';
+  $('#secResults').innerHTML=r.sec.map(s=>'<div class="fb show '+(s.r.p?'ok':'bad')+'"><b>'+(s.r.p?'Pass':'Fail')+': '+esc(s.t)+'.</b> '+esc(s.r.t)+'</div>').join('')+'<div class="fb show '+(r.cost.over?'bad':'ok')+'"><b>'+(r.cost.over?'Fail':'Pass')+': Budget.</b> £'+r.cost.total.toLocaleString('en-GB')+' of £2,000.</div>';
+}
+function changed(){ lastTest=null; renderAll(); drawMap(); }
+
+/* ---------- Round 3 ---------- */
+function renderBench(){
+  $('#benchTech').innerHTML=C.TECH_KEYS.map(k=>'<option value="'+k+'">'+C.TECH[k].t+'</option>').join('');
+  $('#benchDist').innerHTML=C.DISTS.map((d,i)=>'<option value="'+i+'">'+d.t+'</option>').join('');
+  if(st.r3.benchSel){$('#benchTech').value=st.r3.benchSel.t;$('#benchDist').value=st.r3.benchSel.d;}
+}
+function renderBenchOut(){
+  const last=st.r3.bench[st.r3.bench.length-1];
+  if(!last){ $('#benchOut').innerHTML=ro('Ready','', 'Pick a technology and distance, then run a test.','warn'); }
+  else if(!last.link){ $('#benchOut').innerHTML=ro(C.TECH[last.tech].t,'No link','At '+distT(last.dist)+'. '+last.note,'bad'); }
+  else { $('#benchOut').innerHTML=ro('Measured throughput',fmtRate(last.rate),C.TECH[last.tech].t+' at '+distT(last.dist),'ok')+ro('Set-up time',fmtS(last.setup),last.tech==='lte'?'Idle to active':'Until data flows','ok')+ro('Frequency','',last.freq,'ok')+ro('Power draw',last.power,last.note||'','ok'); }
+  const tested=new Set(st.r3.bench.map(b=>b.tech));
+  $('#benchLog').innerHTML='<thead><tr><th>#</th><th>Technology</th><th>Distance</th><th>Link</th><th>Throughput</th><th>Set-up</th><th>Power</th></tr></thead><tbody>'+(st.r3.bench.length?st.r3.bench.map((b,i)=>'<tr><td class="n">'+(i+1)+'</td><td>'+C.TECH[b.tech].t+'</td><td class="n">'+distT(b.dist)+'</td><td>'+(b.link?'<span class="pill ok">Yes</span>':'<span class="pill bad">No</span>')+'</td><td class="n">'+(b.link?fmtRate(b.rate):'—')+'</td><td class="n">'+(b.link?fmtS(b.setup):'—')+'</td><td>'+(b.link?b.power:'—')+'</td></tr>').reverse().join(''):'<tr><td colspan="7" class="muted">No tests yet.</td></tr>')+'</tbody>'+
+    '<caption style="caption-side:bottom;text-align:left;padding:8px 10px;font-size:.78rem;color:var(--muted)">Technologies tested: '+tested.size+' of 5 ('+tested.size*2+' of 10 points)</caption>';
+}
+function distT(v){return v<1?Math.round(v*100)+' cm':v>=1000?(v/1000)+' km':v+' m';}
+function fmtRate(r){return r<1?Math.round(r*1000)+' kbps':r.toFixed(r<10?1:0)+' Mbps';}
+function fmtS(s){return s<1?Math.round(s*1000)+' ms':s.toFixed(1)+' s';}
+function runBench(){
+  const t=$('#benchTech').value, di=Number($('#benchDist').value); st.r3.benchSel={t,d:di}; st.r3.runs++;
+  const r=C.bench(t,C.DISTS[di].v,st.r3.runs); st.r3.bench.push(r); if(st.r3.bench.length>40) st.r3.bench.shift();
+  renderAll();
+}
+function renderSpec(){
+  let h='<thead><tr><th>Technology</th>'+C.SPEC_COLS.map(c=>'<th>'+c.t+'</th>').join('')+'</tr></thead><tbody>';
+  C.TECH_KEYS.forEach(t=>{h+='<tr><th scope="row">'+C.TECH[t].t+'</th>'+C.SPEC_COLS.map(c=>{const id='s-'+t+'-'+c.k;const opts=C.shuffle(Object.values(c.v),'spec'+c.k);const v=st.r3.spec[id]||'';const chk=st.r3.specChecked;const ok=v===c.v[t];
+    return '<td><select id="'+id+'" data-spec="'+id+'" aria-label="'+esc(c.t+' for '+C.TECH[t].t)+'"'+(chk?' disabled class="'+(ok?'ok':'bad')+'"':'')+'><option value="">Choose…</option>'+opts.map(o=>'<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select><div class="fix'+(chk&&!ok?' show':'')+'">'+(chk&&!ok?'Answer: '+esc(c.v[t]):'')+'</div></td>';}).join('')+'</tr>';});
+  $('#specTable').innerHTML=h+'</tbody>';
+  const filled=Object.values(st.r3.spec).filter(Boolean).length;
+  $('#specRes').innerHTML=st.r3.specChecked?'Scored <b>'+C.specCorrect(st)+' / 20</b> cells ('+C.specCorrect(st)*2+' points)':filled+' of 20 filled';
+  $('#specCheck').disabled=st.r3.specChecked;
+}
+function renderJobs(){
+  const jobs=C.JOBS.filter(j=>!j.incident || st.incidents[j.incident]);
+  $('#jobs').innerHTML=jobs.map(j=>{const s=st.r3.jobs[j.id]||{};const done=!!s.passed;
+    const res=s.last?C.jobTest(j,s.last):null;
+    const pts=j.incident?'Incident job':(done?'+'+C.jobPoints(s)+' points':s.partial?'+4 (partial)':'7 points');
+    return '<div class="card stack" style="border-left:6px solid '+(done?'var(--ok)':j.incident?'var(--bad)':'var(--pair)')+'"><div class="row" style="justify-content:space-between"><h4>'+(j.incident?'Incident: ':'Job: ')+esc(({door:'Door entry',head:'Studio headsets',members:'Members\' internet',village:'Village office link',van:'Food van',backup:'Till backup'})[j.id])+'</h4><span class="pill '+(done?'ok':'na')+'">'+pts+'</span></div><p>'+esc(j.t)+'</p><div class="chips" role="group" aria-label="Technology">'+C.TECH_KEYS.map(k=>'<button type="button" class="chip" data-job="'+j.id+'" data-tech="'+k+'" aria-pressed="'+(s.pick===k)+'"'+(done?' disabled':'')+'>'+C.TECH[k].t+'</button>').join('')+'</div><div class="actions"><button class="btn pairbtn small" type="button" data-jobrun="'+j.id+'"'+(done?' disabled':'')+'>Deploy and test</button><span class="result">'+(s.attempts?s.attempts+' attempt'+(s.attempts>1?'s':''):'')+'</span></div>'+
+      (res?'<ul style="margin:0;padding-left:0;list-style:none;font-size:.86rem;display:flex;flex-direction:column;gap:3px">'+res.res.map(r=>'<li><span class="pill '+(r.p?'ok':'bad')+'" style="min-width:42px;text-align:center">'+(r.p?'Pass':'Fail')+'</span> '+esc(r.t)+'</li>').join('')+'</ul>'+(res.all?'<div class="fb show ok">'+esc(C.JOB_WHY[j.id])+'</div>':res.partial?'<div class="fb show warn"><b>Workable alternative.</b> LTE would carry the traffic, and in 2026 4G/5G fixed wireless is a real option. It fails Ada\'s requirement to own the link without a monthly data cap. Partial credit.</div>':''):'')+'</div>';}).join('');
+}
+function runJob(id){
+  const j=C.JOBS.find(x=>x.id===id); const s=st.r3.jobs[id]||{attempts:0}; if(!s.pick){toast('Pick a technology first.');return;}
+  s.attempts=(s.attempts||0)+1; s.last=s.pick; const r=C.jobTest(j,s.pick);
+  if(r.all){ s.passed=true; toast(j.incident?'Incident resolved (+10)':'Job passed: +'+C.jobPoints(s)); if(j.incident && st.incidents[j.incident]) st.incidents[j.incident].resolved=true; }
+  else if(r.partial){ s.partial=true; }
+  st.r3.jobs[id]=s; renderAll();
+}
+
+/* ---------- Debrief ---------- */
+function renderDebrief(){
+  const r1=C.r1Score(st),r2=C.r2Score(st),r3=C.r3Score(st),inc=C.incPoints(st);
+  const incRecv=Object.keys(st.incidents).length;
+  $('#statusGrid').innerHTML=[['Round 1','Request trace',r1,100,'var(--orange)'],['Round 2','Build the floor',r2,100,'var(--blue)'],['Round 3','Beyond the building',r3,100,'var(--brown)'],['Incidents',incRecv+' received',inc,50,'var(--bad)'],['Total','Team score',r1+r2+r3+inc,350,'var(--ink)']].map(x=>'<div class="st" style="--c:'+x[4]+'"><span class="tag">'+x[0]+'</span><strong style="font-family:var(--display);font-size:1.1rem;text-transform:uppercase">'+x[1]+'</strong><span class="v">'+x[2]+' / '+x[3]+'</span></div>').join('');
+  $('#resultCode').textContent=C.resultCode(st);
+  $('#resultCap').textContent='Team '+st.team.num+(st.team.name?' · '+st.team.name:'')+'. The code updates as your scores change.';
+  $('#solvedChips').innerHTML=['Yes, all of them','Most of them','Some of them','Not yet'].map(v=>'<button type="button" class="chip" data-solved="'+v+'" aria-pressed="'+(st.self.solved===v)+'">'+v+'</button>').join('');
+  $('#selfWhy').value=st.self.why; $('#learnt').value=st.self.learnt;
+  const ms=st.team.members.map((m,i)=>({m,i})).filter(x=>x.m.name.trim());
+  $('#contrib').innerHTML=ms.length?ms.map(({m,i})=>'<div class="mrow"><span><b>'+esc(m.name)+'</b> <span class="muted" style="font-size:.84rem">· '+ROLES.find(r=>r.k===m.role).t+'</span></span><div class="scale" role="group" aria-label="Contribution score for '+esc(m.name)+'">'+[1,2,3,4,5].map(n=>'<button type="button" data-cs="'+i+'" data-v="'+n+'" aria-pressed="'+(st.self.scores[i]===n)+'">'+n+'</button>').join('')+'</div></div>').join(''):'<p class="muted">Add member names on the Crew page to score contributions.</p>';
+}
+function report(){
+  const L=[]; const r1=C.r1Score(st),r2=C.r2Score(st),r3=C.r3Score(st),inc=C.incPoints(st);
+  L.push('PATCHBAY NETWORKS · FOUNDRY HUB TEAM REPORT');
+  L.push('Team '+st.team.num+': '+(st.team.name||'(no name)'));
+  st.team.members.filter(m=>m.name.trim()).forEach((m,i)=>L.push('  '+m.name+' · '+ROLES.find(r=>r.k===m.role).t));
+  L.push('Result code: '+C.resultCode(st));
+  L.push('Scores: Round 1 '+r1+'/100 · Round 2 '+r2+'/100 · Round 3 '+r3+'/100 · Incidents '+inc+'/50 · Total '+(r1+r2+r3+inc)+'/350');
+  L.push('Incidents: '+(Object.keys(st.incidents).map(k=>C.INCIDENTS[k].code+(st.incidents[k].resolved?' (resolved)':' (open)')).join(', ')||'none'));
+  if(lastTest||st.r2.last){ const c=C.costs(net()); L.push('Network design: '+st.r2.aps.length+' access points (channels '+st.r2.aps.map(a=>a.ch).join(', ')+'), security '+st.r2.sec.mode.toUpperCase()+', spend £'+c.total); L.push('  Wired: '+C.activeDevices(net()).filter(d=>st.r2.links[d.id]==='wired').map(d=>d.t).join('; ')); L.push('  Wi-Fi: '+C.activeDevices(net()).filter(d=>st.r2.links[d.id]==='wifi').map(d=>d.t).join('; ')); }
+  L.push('');
+  Object.keys(NOTES).forEach(k=>{L.push('Q: '+NOTES[k].q);L.push('A: '+((st.notes[k]||'').trim()||'(no notes)'));L.push('');});
+  L.push('SELF-ANALYSIS');
+  L.push('Did we solve all the tasks? '+(st.self.solved||'(not answered)'));
+  L.push('Why: '+(st.self.why.trim()||'(not answered)'));
+  L.push(''); L.push('LOOKING BACK');
+  L.push('What we learnt: '+(st.self.learnt.trim()||'(not answered)'));
+  st.team.members.forEach((m,i)=>{ if(m.name.trim()) L.push('Contribution, '+m.name+': '+(st.self.scores[i]||'-')+'/5'); });
+  return L.join('\n');
+}
+
+/* ---------- Render all ---------- */
+function renderAll(){
+  renderIncidents(); renderScenList(); drawTrace(); renderLab(); renderVerdict(); renderSel(); renderBudget(); renderTestTable(); renderBenchOut(); renderSpec(); renderJobs();
+  const r1=C.r1Score(st),r2=C.r2Score(st),r3=C.r3Score(st),inc=C.incPoints(st);
+  $('#total').textContent=(r1+r2+r3+inc)+' / 350';
+  $('#psc-round-1').textContent=r1+' / 100'; $('#psc-round-2').textContent=r2+' / 100'; $('#psc-round-3').textContent=r3+' / 100';
+  $('#psc-team').textContent=st.team.name?'Team '+st.team.num:'Set up';
+  $('#psc-debrief').textContent='Result code';
+  if(document.querySelector('[data-route="debrief"].on')) renderDebrief();
+  if(document.querySelector('[data-route="round-2"].on')) drawMap();
+  save();
+}
+
+/* ---------- Events ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(e.target.closest('#map')){ mapClick(e); return; }
+  const node=e.target.closest('[data-node]');
+  if(node && !b){ const k=node.dataset.node; const t=st.r1.traces[st.r1.sel]; if(t&&t.ok) return; const p=st.r1.pick[st.r1.sel]||{};
+    if(!p.c){ p.c=k; } else if(!p.s){ p.s=k; } else { p.c=k; p.s=''; }
+    st.r1.pick[st.r1.sel]=p; renderScenList(); drawTrace(); save(); return; }
+  if(!b) return;
+  if(b.dataset.go){ go(b.dataset.go); return; }
+  if(b.dataset.goinc){ go('round-'+C.INCIDENTS[b.dataset.goinc].round); return; }
+  if(b.id==='incBtn'){ receive(); return; }
+  if(b.dataset.scen){ st.r1.sel=b.dataset.scen; $('#traceLog').textContent=C.SCEN.find(s=>s.id===b.dataset.scen).t+'. Pick the client and the server, then send the request.'; renderScenList(); drawTrace(); save(); return; }
+  if(b.id==='sendBtn'){ sendTrace(); return; }
+  if(b.closest('#labPower')){ st.r1.lab.power=b.dataset.v; renderLab(); save(); return; }
+  if(b.closest('#labNet')){ st.r1.lab.net=b.dataset.v; renderLab(); save(); return; }
+  if(b.id==='labRun'){ runLab(); return; }
+  if(b.dataset.verdict){ st.r1.verdict=b.dataset.verdict; renderAll(); return; }
+  if(b.dataset.dpfix){ st.r1.dpFix=b.dataset.dpfix; renderIncidents(); save(); return; }
+  if(b.id==='dpCheck'){ const I=st.incidents.DEADPHONE; if(!I) return;
+    if(!I.reproduced){ $('#dpRes').textContent='First reproduce it: run the lab on battery with 10 or more visitors.'; return; }
+    if(st.r1.dpFix==='b'){ I.resolved=true; toast('Incident resolved: +10'); renderAll(); }
+    else { $('#dpRes').textContent= st.r1.dpFix?'That would fail again. Look at the reachability and battery results.':'Choose a fix first.'; }
+    return; }
+  if(b.dataset.file){ const id=b.dataset.file; if((st.notes[id]||'').trim().length<C.NOTE_MIN){toast('Write at least '+C.NOTE_MIN+' characters first.');document.getElementById(id).focus();return;} st.filed[id]=true; renderNotes(); renderAll(); toast('Note filed.'); return; }
+  if(b.dataset.unfile){ delete st.filed[b.dataset.unfile]; renderNotes(); renderAll(); return; }
+  if(b.dataset.tool){ setTool(b.dataset.tool); return; }
+  if(b.dataset.link){ st.r2.links[sel.id]=b.dataset.link; changed(); return; }
+  if(b.dataset.move){ const a=st.r2.aps[sel.id]; const d=[[-2,0],[0,-2],[0,2],[2,0]][Number(b.dataset.move)]; a.x=Math.max(0,Math.min(50,a.x+d[0])); a.y=Math.max(0,Math.min(28,a.y+d[1])); changed(); return; }
+  if(b.id==='apDel'){ st.r2.aps.splice(sel.id,1); sel={type:null,id:null}; changed(); return; }
+  if(b.id==='tglGuest'){ st.r2.sec.guest=!st.r2.sec.guest; changed(); return; }
+  if(b.id==='tglPort'){ st.r2.sec.port=!st.r2.sec.port; changed(); return; }
+  if(b.id==='runTest'){ doTest(); return; }
+  if(b.id==='benchRun'){ runBench(); return; }
+  if(b.id==='specCheck'){ st.r3.specChecked=true; renderAll(); toast('Comparison sheet: '+C.specCorrect(st)+' of 20 correct.'); return; }
+  if(b.id==='specReset'){ st.r3.spec={}; st.r3.specChecked=false; renderAll(); return; }
+  if(b.dataset.job && b.dataset.tech){ const s=st.r3.jobs[b.dataset.job]||{attempts:0}; s.pick=b.dataset.tech; st.r3.jobs[b.dataset.job]=s; renderJobs(); save(); return; }
+  if(b.dataset.jobrun){ runJob(b.dataset.jobrun); return; }
+  if(b.dataset.solved){ st.self.solved=b.dataset.solved; renderDebrief(); save(); return; }
+  if(b.dataset.cs){ st.self.scores[b.dataset.cs]=Number(b.dataset.v); renderDebrief(); save(); return; }
+  if(b.id==='copyReport'){ const txt=report(); const out=$('#reportOut'); out.value=txt; try{ navigator.clipboard.writeText(txt).then(()=>toast('Report copied.'),()=>{out.classList.add('show');out.select();toast('Copy was blocked. Select the text below and copy it.');}); }catch(err){ out.classList.add('show'); out.select(); } return; }
+  if(b.id==='showReport'){ const out=$('#reportOut'); out.value=report(); out.classList.toggle('show'); return; }
+  if(b.id==='resetAll'){ $('#resetConfirm').classList.add('show'); return; }
+  if(b.id==='resetNo'){ $('#resetConfirm').classList.remove('show'); return; }
+  if(b.id==='resetYes'){ st=blank(); lastTest=null; sel={type:null,id:null}; $('#resetConfirm').classList.remove('show'); renderTeam(); renderNotes(); renderBench(); renderAll(); go('team'); toast('New game started.'); return; }
+});
+document.addEventListener('keydown',e=>{
+  if((e.key==='Enter'||e.key===' ') && e.target.closest && e.target.closest('#map [data-dev], #map [data-ap]')){ e.preventDefault(); const g=e.target.closest('[data-dev],[data-ap]'); if(g.dataset.dev) sel={type:'dev',id:g.dataset.dev}; else sel={type:'ap',id:Number(g.dataset.ap)}; renderSel(); drawMap(); }
+  if(e.key==='Enter' && e.target.id==='incCode'){ receive(); }
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='pickClient'||t.id==='pickServer'){ const p=st.r1.pick[st.r1.sel]||{}; if(t.id==='pickClient') p.c=t.value; else p.s=t.value; st.r1.pick[st.r1.sel]=p; drawTrace(); save(); return; }
+  if(t.id==='labApp'){ st.r1.lab.app=t.value; renderLab(); save(); return; }
+  if(t.id==='teamNum'){ st.team.num=Number(t.value); updateRoleNames(); renderAll(); return; }
+  if(t.dataset.mrole!==undefined){ st.team.members[Number(t.dataset.mrole)].role=t.value; updateRoleNames(); save(); return; }
+  if(t.id==='apCh'){ st.r2.aps[sel.id].ch=Number(t.value); changed(); return; }
+  if(t.id==='secMode'){ st.r2.sec.mode=t.value; changed(); return; }
+  if(t.id==='secPass'){ st.r2.sec.pass=t.value; changed(); return; }
+  if(t.dataset.spec){ st.r3.spec[t.dataset.spec]=t.value; renderSpec(); save(); return; }
+  if(t.id==='benchTech'||t.id==='benchDist'){ st.r3.benchSel={t:$('#benchTech').value,d:Number($('#benchDist').value)}; save(); return; }
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='labClients'){ st.r1.lab.clients=Number(t.value); renderLab(); save(); return; }
+  if(t.dataset.note){ st.notes[t.dataset.note]=t.value; updateCount(t.dataset.note); save(); return; }
+  if(t.id==='teamName'){ st.team.name=t.value; updateRoleNames(); renderAll(); return; }
+  if(t.dataset.mname!==undefined){ st.team.members[Number(t.dataset.mname)].name=t.value; updateRoleNames(); save(); return; }
+  if(t.id==='selfWhy'){ st.self.why=t.value; save(); return; }
+  if(t.id==='learnt'){ st.self.learnt=t.value; save(); return; }
+});
+
+/* ---------- Boot ---------- */
+const prior=load(); if(prior){ const b=blank(); st=Object.assign(b,prior); ['r1','r2','r3','self','team'].forEach(k=>st[k]=Object.assign(b[k],prior[k]||{})); }
+buildPorts(); renderTeam(); renderNotes(); renderBench(); renderAll();
+show(location.hash.slice(1)||'team');
+})();
+</script>
+</body>
+</html>

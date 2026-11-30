@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foundry Hub Facilitator Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the same work-order language as the team simulation, set up for a lecturer at the front of the room: big timer, incident deck, leaderboard. */
+:root{
+  --paper:#E9EDF0; --panel:#FFFFFF; --sunk:#F3F6F8; --ink:#131B23; --muted:#56636E; --line:#C7D0D7;
+  --orange:#D46C12; --green:#1F8546; --blue:#2860C2; --brown:#7A4E2C; --grey:#7D8A95;
+  --ok:#1C7441; --okbg:#E1F2E7; --bad:#B3261E; --badbg:#FBE5E3;
+  --display:'Barlow Condensed','Arial Narrow',Arial,sans-serif;
+  --body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--paper:#0E151B;--panel:#17212A;--sunk:#1D2832;--ink:#E5EBEF;--muted:#97A5B0;--line:#2C3A46;--orange:#F08A33;--green:#3FB46A;--blue:#5B8FEA;--brown:#B98257;--ok:#56C784;--okbg:#173325;--bad:#F2776C;--badbg:#3A1C1A;color-scheme:dark;}
+}
+:root[data-theme="dark"]{--paper:#0E151B;--panel:#17212A;--sunk:#1D2832;--ink:#E5EBEF;--muted:#97A5B0;--line:#2C3A46;--orange:#F08A33;--green:#3FB46A;--blue:#5B8FEA;--brown:#B98257;--ok:#56C784;--okbg:#173325;--bad:#F2776C;--badbg:#3A1C1A;color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);line-height:1.55}
+h1,h2,h3,h4{font-family:var(--display);font-weight:700;text-transform:uppercase;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(2rem,5vw,3.2rem)} h2{font-size:1.9rem} h3{font-size:1.3rem} h4{font-size:1.08rem}
+p{margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.muted{color:var(--muted)}
+.eyebrow{font-family:var(--mono);font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--orange);font-weight:600}
+header{background:#1A222A;color:#E5EBEF;padding:18px 0}
+header .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:end}
+header .eyebrow{color:#F08A33}
+nav.jump{display:flex;gap:8px;flex-wrap:wrap}
+nav.jump a{color:#C9D3DA;font-family:var(--mono);font-size:.78rem;text-decoration:none;border:1px solid #36424D;border-radius:3px;padding:4px 9px}
+nav.jump a:hover{border-color:#C9D3DA}
+main{padding:24px 0 60px;display:flex;flex-direction:column;gap:30px}
+section{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.btn{border:1.5px solid var(--ink);background:var(--ink);color:var(--paper);border-radius:4px;padding:8px 14px;font-weight:600;cursor:pointer;font-size:.9rem}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.small{padding:4px 10px;font-size:.8rem}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input[type=text],input[type=number]{background:var(--sunk);border:1px solid var(--line);border-radius:4px;padding:6px 9px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;font-size:.88rem}
+thead th{font-family:var(--mono);font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);background:var(--sunk)}
+tr:last-child td,tr:last-child th{border-bottom:none}
+td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pill{display:inline-block;font-family:var(--mono);font-size:.68rem;text-transform:uppercase;border-radius:999px;padding:2px 9px}
+.pill.ok{background:var(--okbg);color:var(--ok)} .pill.bad{background:var(--badbg);color:var(--bad)} .pill.na{background:var(--sunk);color:var(--muted)}
+
+/* Timer */
+.timer{display:grid;grid-template-columns:1fr 340px;gap:14px}
+@media (max-width:860px){.timer{grid-template-columns:1fr}}
+.clock{background:var(--ink);color:var(--paper);border-radius:6px;padding:22px;display:flex;flex-direction:column;gap:6px}
+.clock .ph{font-family:var(--display);font-size:1.6rem;text-transform:uppercase}
+.clock .t{font-family:var(--mono);font-size:clamp(3rem,10vw,6rem);font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.clock .t.over{color:#F2776C}
+.phase{display:grid;grid-template-columns:auto 1fr 70px auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:.88rem}
+.phase:last-child{border-bottom:none}
+.phase .sw{width:10px;height:28px;border-radius:2px;background:var(--c)}
+.phase input{width:64px}
+.phase.on{font-weight:600}
+
+/* Incidents */
+.deck{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.inc{background:var(--panel);border:1px solid var(--line);border-top:6px solid var(--c);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.inc .code{font-family:var(--mono);font-size:1.5rem;font-weight:600;letter-spacing:.06em}
+.inc p{font-size:.88rem}
+.inc .when{font-family:var(--mono);font-size:.74rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.inc.played{opacity:.7}
+
+/* Projector overlay */
+.proj{position:fixed;inset:0;background:#0E151B;color:#E5EBEF;z-index:50;display:none;flex-direction:column;justify-content:center;align-items:center;gap:22px;padding:5vw;text-align:center}
+.proj.on{display:flex}
+.proj .k{font-family:var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#F2776C;font-size:clamp(1rem,2vw,1.4rem)}
+.proj .big{font-family:var(--mono);font-weight:600;font-size:clamp(3rem,11vw,9rem);letter-spacing:.06em;line-height:1}
+.proj .title{font-family:var(--display);font-size:clamp(1.8rem,4vw,3.4rem);text-transform:uppercase;max-width:22ch;line-height:1.05}
+.proj .story{font-size:clamp(1rem,1.8vw,1.4rem);max-width:60ch;color:#C9D3DA}
+.proj .close{position:absolute;top:18px;right:18px}
+.proj table{max-width:1000px;font-size:clamp(1rem,1.6vw,1.3rem)}
+.proj th,.proj td{border-color:#2C3A46;font-size:inherit;padding:10px 14px;color:#E5EBEF}
+.proj thead th{background:#17212A;color:#97A5B0}
+.bar{height:12px;border-radius:2px;background:#F08A33;min-width:2px}
+.lbbar{display:flex;height:10px;border-radius:2px;overflow:hidden;background:var(--sunk);min-width:160px}
+.lbbar i{display:block;height:100%}
+
+/* Answers */
+details{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 16px}
+details[open]{padding-bottom:16px}
+summary{cursor:pointer;font-family:var(--display);font-size:1.15rem;text-transform:uppercase;font-weight:700}
+details ul{margin:8px 0 0;padding-left:20px}
+details li{margin-bottom:4px;font-size:.92rem}
+details p{font-size:.92rem;margin-top:8px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:4px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .25s;z-index:60}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{header nav,.btn,.proj{display:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">Facilitator console · keep this file off the student repository</span>
+      <h1>Foundry Hub network simulation</h1>
+      <p style="color:#C9D3DA;max-width:70ch">For about 30 students in 8 teams of 3–4, one laptop per team. Teams open the simulation (index.html). Run the clock and the incidents from here, and build the leaderboard from each team's result code.</p>
+    </div>
+    <nav class="jump" aria-label="Sections"><a href="#clock">Clock</a><a href="#incidents">Incidents</a><a href="#leaderboard">Leaderboard</a><a href="#answers">Answer key</a><a href="#tips">Facilitation</a></nav>
+  </div>
+</header>
+<main class="wrap">
+
+<section id="clock">
+  <h2>Run-sheet and clock</h2>
+  <div class="timer">
+    <div class="clock">
+      <span class="ph" id="phName">Briefing and crew set-up</span>
+      <span class="t" id="phTime">10:00</span>
+      <span id="phNext" style="opacity:.75;font-size:.9rem"></span>
+      <div class="row" style="margin-top:8px">
+        <button class="btn ghost" style="color:var(--paper);border-color:#56636E" type="button" id="tStart">Start</button>
+        <button class="btn ghost" style="color:var(--paper);border-color:#56636E" type="button" id="tNext">Next phase</button>
+        <button class="btn ghost" style="color:var(--paper);border-color:#56636E" type="button" id="tReset">Reset phase</button>
+        <button class="btn ghost" style="color:var(--paper);border-color:#56636E" type="button" id="tProj">Project clock</button>
+      </div>
+    </div>
+    <div class="card" id="phases"></div>
+  </div>
+</section>
+
+<section id="incidents">
+  <h2>Incident deck</h2>
+  <p class="muted" style="max-width:80ch">Project an incident and read it out. Teams type the code into <b>Incident radio</b> on their screen. Each one resolved is worth 10 points. Suggested timings are in each card; stagger them so the room stays busy.</p>
+  <div class="deck" id="deck"></div>
+</section>
+
+<section id="leaderboard">
+  <h2>Class leaderboard</h2>
+  <p class="muted" style="max-width:80ch">At the debrief each team shows a result code such as <span style="font-family:var(--mono)">T3-82-71-64-30-QX</span>. Type it in. The last two letters are a check, so a mistyped or edited code is rejected. Codes can be re-entered if a team improves.</p>
+  <div class="card row">
+    <label for="lbName" class="muted" style="font-size:.85rem">Team name (optional)</label><input type="text" id="lbName" placeholder="e.g. Packet Pushers" style="width:200px">
+    <label for="lbCode" class="muted" style="font-size:.85rem">Result code</label><input type="text" id="lbCode" placeholder="T3-82-71-64-30-QX" style="width:220px;font-family:var(--mono);text-transform:uppercase" autocomplete="off">
+    <button class="btn" type="button" id="lbAdd">Add to leaderboard</button>
+    <button class="btn ghost" type="button" id="lbProj">Project leaderboard</button>
+    <button class="btn ghost" type="button" id="lbClear">Clear</button>
+    <span id="lbMsg" class="muted" style="font-size:.85rem"></span>
+  </div>
+  <div class="tablewrap"><table id="lb"></table></div>
+</section>
+
+<section id="answers">
+  <h2>Answer key and model notes</h2>
+  <details open><summary>Round 1 · Request trace (Tasks 1–2)</summary>
+    <ul>
+      <li>Member books a hot desk: <b>client</b> member's laptop, <b>server</b> booking site (cloud VM).</li>
+      <li>Staff check CCTV: staff phone → CCTV recorder.</li>
+      <li>Guest watches YouTube: guest's phone → YouTube (Google servers).</li>
+      <li>Kids' club Minecraft: tablet → Raspberry Pi. Point out that the role is set by software, not by size.</li>
+      <li>New laptop needs an IP address: Ada's laptop → router (DHCP server). The router is also a DNS client of the ISP.</li>
+      <li>Ada uploads a video: Ada's laptop → YouTube. Uploading is still a client action.</li>
+      <li>Phone lab: battery dies with about 12 or more visitors; mobile data is unreachable from outside (carrier-grade NAT); file sharing to 20+ visitors is too slow; above 40 °C the CPU throttles. Correct recommendation: short local demos only, live site on a hosted server.</li>
+      <li>Incident DEAD-PHONE fix: keep the phone for short local demos on mains power and move the live page to a hosted server.</li>
+    </ul>
+    <p><b>Model note: client and server.</b> A client starts communication by requesting a service or resource and uses the response; it is usually operated by a person, runs on end devices and connects only when needed (a browser requesting a web page). A server provides a service: it listens at a known address and port, answers many clients at once, is normally always on, and is built for reliability (web, file, print, DHCP, database). Server is a role defined by software: a Raspberry Pi can be one, and one box can be both.</p>
+    <p><b>Model note: YouTube and mobile devices.</b> YouTube is a server-side service: videos are stored and processed in Google's data centres and delivered from caching servers near viewers. The YouTube app is a client, even when uploading. A mobile device in general use is a client: its apps request data from remote servers. Storing photos does not make it a server.</p>
+    <p><b>Model note: a mobile device as a server.</b> Feasible for small, local, temporary jobs: hotspot (DHCP and NAT for tethered devices), nearby file sharing, a test web server or game lobby. Limitations: battery and heat, operating systems pausing background apps, no public address behind carrier-grade NAT, limited upload and data allowances, interruptions from calls, updates and reboots, no redundancy, and security risks to personal data. Conclusion: possible but not for production services.</p>
+  </details>
+  <details><summary>Round 2 · Build the floor (Task 3)</summary>
+    <ul>
+      <li>The landlord's set-up scores about 30 of 85: one access point can't reach the café, events hall or gate camera, and its airtime is overloaded at over 500%.</li>
+      <li>A design that scores 85: <b>wire</b> the till, NAS, studio PC, lectern, hall camera and printer; <b>Wi-Fi</b> for both café guest zones, both hot-desk zones, the garden and the gate camera. Access points in the café (channel 1, away from the microwave), the co-working floor (channel 11) and an outdoor one in the garden (channel 1 or 6). Use WPA3 or WPA2 with the long passphrase, separate the guest network and turn on port security. Spend is about £1,100 of £2,000.</li>
+      <li>Things the sim teaches: the gate camera's 112 m cable run breaks the 100 m Fast Ethernet limit, so it needs Wi-Fi from an outdoor AP (140 m outdoor range). Wiring every user costs over £9,000 and fails mobility. Nearby APs on overlapping channels share airtime; 1, 6 and 11 don't overlap. Walls cost range.</li>
+      <li>Incidents: MICROWAVE impairs APs within 10 m of the café microwave on channels 5 to 13 (fix: channel 1 or move the AP). OPEN-DAY adds 60 visitors in the hall needing about 18 Mbps (fix: an AP in the hall on a channel not shared with its neighbours). HACKER adds the wall-port test (fix: port security, plus WPA2 strong or WPA3).</li>
+    </ul>
+    <p><b>Model note: Fast Ethernet vs Wi-Fi 802.11g.</b> Range: 100 m per cable run against about 38 m indoors and 140 m outdoors, reduced by walls. Speed: 100 Mbps per port, full duplex and not shared, against 54 Mbps maximum, about 20–25 Mbps in practice, shared and half duplex. Mobility: none against free movement within coverage. Security: physical access needed against a signal that leaves the building and depends on encryption (WEP broken; WPA2 with a strong passphrase or WPA3). Usage: wired for fixed, critical or high-bandwidth devices (tills, servers, CCTV with PoE, studio and lectern PCs); Wi-Fi for mobile users and places where cabling is impractical. Real sites combine both. Both standards are legacy; a 2026 install would use Gigabit Ethernet and Wi-Fi 6 or 7.</p>
+  </details>
+  <details><summary>Round 3 · Beyond the building (Task 4)</summary>
+    <div class="tablewrap" style="margin-top:8px"><table>
+      <thead><tr><th>Technology</th><th>Data transfer</th><th>Distance</th><th>Frequency</th><th>Set-up time</th></tr></thead>
+      <tbody>
+        <tr><th>NFC</th><td>Up to 424 kbps</td><td>Under 10 cm (typically 4 cm)</td><td>13.56 MHz</td><td>Under 0.1 s</td></tr>
+        <tr><th>Bluetooth</th><td>1–3 Mbps (BLE up to 2)</td><td>About 10 m (Class 2); up to 100 m (Class 1)</td><td>2.4 GHz ISM, frequency hopping</td><td>Up to about 6 s to pair</td></tr>
+        <tr><th>Wi-Fi 802.11g</th><td>54 Mbps max (about 20–25 real)</td><td>About 38 m indoors, 140 m outdoors</td><td>2.4 GHz ISM, channels 1–13</td><td>A few seconds</td></tr>
+        <tr><th>WiMAX 802.16</th><td>Up to about 70 Mbps shared</td><td>5–15 km typical, up to 50 km line of sight</td><td>2–11 GHz, often licensed 3.5 GHz</td><td>Seconds to register</td></tr>
+        <tr><th>LTE</th><td>Up to 300 Mbps down, 75 up (Cat 5)</td><td>1–5 km urban, up to about 30 km rural</td><td>Licensed, e.g. 800/1800/2600 MHz</td><td>Under 100 ms idle to active</td></tr>
+      </tbody></table></div>
+    <ul>
+      <li>Jobs: door entry → NFC; studio headsets → Bluetooth; members' internet → Wi-Fi; village office link → WiMAX (LTE gets partial credit as a workable modern alternative); food van → LTE; FIBRE-CUT till backup → LTE.</li>
+      <li>Discussion point: WiMAX is largely retired in the UK; real village links now use 4G/5G fixed wireless or point-to-point microwave.</li>
+    </ul>
+    <p><b>Model note: applications.</b> NFC for payments, door entry and ticketing, where the tiny range is a security feature. Bluetooth for low-power personal accessories and sensors. Wi-Fi for building-scale local networks with the highest local throughput. WiMAX for long-range fixed wireless and backhaul, needing a base station and usually a licence. LTE for wide-area mobile broadband with handover, depending on an operator and a data plan. The trade-off: shorter range means lower power and faster set-up; wider coverage needs infrastructure and a subscription.</p>
+  </details>
+  <details><summary>Scoring</summary>
+    <ul>
+      <li>Round 1 (100): six traces at 7 points each (5 on the second try, 3 after), phone lab 18 (3+ runs, a mobile-data run, a 20+ visitor run), recommendation 10, three field notes at 10.</li>
+      <li>Round 2 (100): best network test out of 85 (devices 60, security 15, budget 10) plus one field note at 15.</li>
+      <li>Round 3 (100): comparison sheet 2 per correct cell (40), five jobs at 7 (5 after two attempts; 4 for the LTE partial), bench testing 2 per technology tested (10), one field note at 15.</li>
+      <li>Incidents: 10 each, 50 in total. Grand total 350.</li>
+      <li>Field notes only need 60 characters to file, so the points reward completion. Judge their quality in the feedback session.</li>
+    </ul>
+  </details>
+</section>
+
+<section id="tips">
+  <h2>Facilitation notes</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Before the session</h3>
+      <ul style="margin:8px 0 0;padding-left:20px;font-size:.92rem">
+        <li>Form 8 teams: six of 4 and two of 3. Give each team a number from 1 to 8; they choose it on the Crew page.</li>
+        <li>One laptop per team. Progress saves in that browser only, so the team keeps the same laptop and browser all session.</li>
+        <li>Rotate the "driver" at each round so every role gets hands-on time.</li>
+        <li>Project this console. Open the incident cards when you want them; nothing reaches teams until they type the code.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Misconceptions to listen for</h3>
+      <ul style="margin:8px 0 0;padding-left:20px;font-size:.92rem">
+        <li>"A server is a big computer." The Raspberry Pi trace and the phone lab counter this.</li>
+        <li>"Uploading makes my laptop a server."</li>
+        <li>"More access points always help." Same-channel APs share airtime.</li>
+        <li>"Wi-Fi 54 Mbps means 54 Mbps each." It is shared, half duplex and about 20–25 Mbps in practice.</li>
+        <li>"WPA2 is secure." Only with a strong passphrase; the war-driver proves it.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="proj" id="proj" role="dialog" aria-modal="true" aria-label="Projector view"><button class="btn ghost close" style="color:#E5EBEF;border-color:#56636E" type="button" id="projClose">Close (Esc)</button><div id="projBody" style="display:flex;flex-direction:column;align-items:center;gap:22px;width:100%"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function hash(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function checksum(s){const h=hash('foundry|'+s);const A='ABCDEFGHJKLMNPQRSTUVWXYZ';return A[h%24]+A[Math.floor(h/24)%24];}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2400);}
+const LS='foundry-hub-facilitator-v1';
+let S={phase:0,mins:[10,30,40,35,5,5,5],lb:{},played:{}};
+try{const p=JSON.parse(localStorage.getItem(LS)||'null'); if(p) S=Object.assign(S,p);}catch(e){}
+function save(){try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}}
+
+/* Phases */
+const PH=[['Briefing and crew set-up','var(--grey)'],['Round 1 · Request trace','var(--orange)'],['Round 2 · Build the floor','var(--blue)'],['Round 3 · Beyond the building','var(--brown)'],['Self-analysis','var(--grey)'],['Feedback session','var(--grey)'],['Looking back','var(--grey)']];
+let clk={run:false,base:0,start:0};
+function elapsed(){return clk.base+(clk.run?Date.now()-clk.start:0);}
+function remaining(){return S.mins[S.phase]*60000-elapsed();}
+function fmt(ms){const neg=ms<0;ms=Math.abs(ms);const s=Math.floor(ms/1000);return (neg?'+':'')+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+function renderPhases(){
+  const total=S.mins.reduce((a,b)=>a+b,0);
+  $('#phases').innerHTML='<h4 style="margin-bottom:6px">Phases · '+total+' min total</h4>'+PH.map((p,i)=>'<div class="phase'+(i===S.phase?' on':'')+'"><span class="sw" style="--c:'+p[1]+'"></span><span>'+p[0]+'</span><input type="number" min="1" max="120" value="'+S.mins[i]+'" data-min="'+i+'" aria-label="Minutes for '+p[0]+'"><button class="btn ghost small" type="button" data-ph="'+i+'">Go</button></div>').join('');
+  $('#phName').textContent=PH[S.phase][0];
+  $('#phNext').textContent=S.phase<PH.length-1?'Next: '+PH[S.phase+1][0]:'Last phase';
+}
+function tick(){const r=remaining();const el=$('#phTime');el.textContent=fmt(r);el.classList.toggle('over',r<0);const pt=document.getElementById('projTime');if(pt){pt.textContent=fmt(r);pt.style.color=r<0?'#F2776C':'';}}
+setInterval(tick,500);
+function setPhase(i){S.phase=Math.max(0,Math.min(PH.length-1,i));clk={run:false,base:0,start:0};$('#tStart').textContent='Start';save();renderPhases();tick();}
+$('#tStart').addEventListener('click',()=>{if(clk.run){clk.base+=Date.now()-clk.start;clk.run=false;$('#tStart').textContent='Start';}else{clk.start=Date.now();clk.run=true;$('#tStart').textContent='Pause';}tick();});
+$('#tNext').addEventListener('click',()=>{const was=clk.run;setPhase(S.phase+1);if(was){clk.start=Date.now();clk.run=true;$('#tStart').textContent='Pause';}});
+$('#tReset').addEventListener('click',()=>setPhase(S.phase));
+$('#tProj').addEventListener('click',()=>project('<span class="k">'+esc(PH[S.phase][0])+'</span><span class="big" id="projTime">'+fmt(remaining())+'</span>'));
+
+/* Incidents */
+const INC=[
+  {code:'DEAD-PHONE',round:1,c:'var(--orange)',when:'Round 1, after about 15 minutes',title:'Phone server died at the open-day demo',story:'Ada ran a booking demo on her phone, on battery, with 15 visitors connected. It died at 13:40 and the demo was lost.',look:'Teams reproduce it in the phone lab (battery, 10+ visitors) and choose: short local demos on mains, live site on a hosted server.'},
+  {code:'MICROWAVE',round:2,c:'var(--blue)',when:'Round 2, after about 15 minutes',title:'Café Wi-Fi collapses at lunchtime',story:'The café\'s new microwave sits by the counter. Every lunchtime, guests\' Wi-Fi crawls. Microwave ovens leak energy around 2.45 GHz, the same band as 802.11g.',look:'Teams move the café AP more than 10 m from the microwave or switch it to channel 1, without clashing with neighbours.'},
+  {code:'OPEN-DAY',round:2,c:'var(--blue)',when:'Round 2, about halfway',title:'Open day: 60 visitors in the events hall',story:'Ada has invited 60 people to an open day in the events hall. They will all be on their phones, posting about it.',look:'A new device group appears in the hall. Teams add an AP there on a non-overlapping channel.'},
+  {code:'HACKER',round:2,c:'var(--blue)',when:'Round 2, last 10 minutes',title:'Intruder on site',story:'A visitor was seen plugging a laptop into a spare network port in the events hall, while a car with an antenna sat in the car park.',look:'Teams turn on port security and use WPA3, or WPA2 with the long passphrase.'},
+  {code:'FIBRE-CUT',round:3,c:'var(--brown)',when:'Round 3, after about 15 minutes',title:'Roadworks cut the fibre',story:'A digger on the high street has cut the hub\'s fibre line. Openreach says repairs will take two days. The café can\'t take card payments.',look:'A till-backup job appears. Answer: LTE (a 4G router or the terminal\'s own SIM).'}
+];
+function renderDeck(){
+  $('#deck').innerHTML=INC.map((x,i)=>'<div class="inc'+(S.played[x.code]?' played':'')+'" style="--c:'+x.c+'"><span class="when">'+esc(x.when)+'</span><span class="code">'+x.code+'</span><h4>'+esc(x.title)+'</h4><p>'+esc(x.story)+'</p><p class="muted"><b>Look for:</b> '+esc(x.look)+'</p><div class="row"><button class="btn small" type="button" data-proj="'+i+'">Project</button><span class="pill '+(S.played[x.code]?'ok':'na')+'">'+(S.played[x.code]?'Played':'Not played')+'</span></div></div>').join('');
+}
+
+/* Projector */
+function project(html){$('#projBody').innerHTML=html;$('#proj').classList.add('on');$('#projClose').focus();}
+function unproject(){$('#proj').classList.remove('on');}
+$('#projClose').addEventListener('click',unproject);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')unproject();});
+
+/* Leaderboard */
+function parse(code){
+  const c=code.toUpperCase().replace(/\s+/g,'');
+  const m=c.match(/^T(\d{1,2})-(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,2})-([A-Z]{2})$/);
+  if(!m) return {err:'That doesn\'t look like a result code. It should look like T3-82-71-64-30-QX.'};
+  const core='T'+Number(m[1])+'-'+Number(m[2])+'-'+Number(m[3])+'-'+Number(m[4])+'-'+Number(m[5]);
+  if(checksum(core)!==m[6]) return {err:'The check letters don\'t match. Ask the team to read the code again.'};
+  const r=[Number(m[2]),Number(m[3]),Number(m[4]),Number(m[5])];
+  if(r[0]>100||r[1]>100||r[2]>100||r[3]>50) return {err:'Scores are out of range.'};
+  return {team:Number(m[1]),r1:r[0],r2:r[1],r3:r[2],inc:r[3],total:r[0]+r[1]+r[2]+r[3],code:c};
+}
+function sorted(){return Object.values(S.lb).sort((a,b)=>b.total-a.total||b.inc-a.inc);}
+function renderLB(){
+  const rows=sorted();
+  $('#lb').innerHTML='<thead><tr><th>Rank</th><th>Team</th><th>Round 1</th><th>Round 2</th><th>Round 3</th><th>Incidents</th><th>Total / 350</th><th>Breakdown</th><th></th></tr></thead><tbody>'+(rows.length?rows.map((r,i)=>'<tr><td class="n">'+(i+1)+'</td><td><b>Team '+r.team+'</b>'+(r.name?' · '+esc(r.name):'')+'</td><td class="n">'+r.r1+'</td><td class="n">'+r.r2+'</td><td class="n">'+r.r3+'</td><td class="n">'+r.inc+'</td><td class="n"><b>'+r.total+'</b></td><td><div class="lbbar" aria-hidden="true"><i style="width:'+r.r1/3.5+'%;background:var(--orange)"></i><i style="width:'+r.r2/3.5+'%;background:var(--blue)"></i><i style="width:'+r.r3/3.5+'%;background:var(--brown)"></i><i style="width:'+r.inc/3.5+'%;background:var(--bad)"></i></div></td><td><button class="btn ghost small" type="button" data-del="'+r.team+'">Remove</button></td></tr>').join(''):'<tr><td colspan="9" class="muted">No teams yet. Enter result codes at the debrief.</td></tr>')+'</tbody>';
+}
+$('#lbAdd').addEventListener('click',()=>{
+  const p=parse($('#lbCode').value);
+  if(p.err){$('#lbMsg').textContent=p.err;return;}
+  const prev=S.lb[p.team];
+  p.name=$('#lbName').value.trim()||(prev&&prev.name)||'';
+  S.lb[p.team]=p; save(); renderLB();
+  $('#lbMsg').textContent='Team '+p.team+' '+(prev?'updated':'added')+': '+p.total+' points.';
+  $('#lbCode').value=''; $('#lbName').value=''; $('#lbCode').focus();
+});
+$('#lbCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('#lbAdd').click();});
+let clearArmed=false;
+$('#lbClear').addEventListener('click',()=>{if(!clearArmed){clearArmed=true;$('#lbClear').textContent='Click again to clear';setTimeout(()=>{clearArmed=false;$('#lbClear').textContent='Clear';},3000);return;}S.lb={};save();renderLB();clearArmed=false;$('#lbClear').textContent='Clear';});
+$('#lbProj').addEventListener('click',()=>{
+  const rows=sorted(); const max=Math.max(350,...rows.map(r=>r.total));
+  project('<span class="k">Foundry Hub · class leaderboard</span><table><thead><tr><th>#</th><th>Team</th><th>R1</th><th>R2</th><th>R3</th><th>Incidents</th><th>Total</th><th style="width:30%"></th></tr></thead><tbody>'+(rows.length?rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td style="text-align:left"><b>Team '+r.team+'</b>'+(r.name?' · '+esc(r.name):'')+'</td><td>'+r.r1+'</td><td>'+r.r2+'</td><td>'+r.r3+'</td><td>'+r.inc+'</td><td><b>'+r.total+'</b></td><td><div class="bar" style="width:'+(r.total/max*100)+'%"></div></td></tr>').join(''):'<tr><td colspan="8">No results yet</td></tr>')+'</tbody></table>');
+});
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.ph!==undefined){setPhase(Number(b.dataset.ph));return;}
+  if(b.dataset.proj!==undefined){const x=INC[Number(b.dataset.proj)];S.played[x.code]=true;save();renderDeck();project('<span class="k">Incident · type this code into Incident radio</span><span class="big">'+x.code+'</span><span class="title">'+esc(x.title)+'</span><span class="story">'+esc(x.story)+'</span>');return;}
+  if(b.dataset.del!==undefined){delete S.lb[b.dataset.del];save();renderLB();return;}
+});
+document.addEventListener('change',e=>{if(e.target.dataset.min!==undefined){S.mins[Number(e.target.dataset.min)]=Math.max(1,Number(e.target.value)||1);save();renderPhases();tick();}});
+
+renderPhases(); tick(); renderDeck(); renderLB();
+})();
+</script>
+</body>
+</html>

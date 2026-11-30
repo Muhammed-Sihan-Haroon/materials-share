@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foundry Hub Networking Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the main menu is a patch panel; each game is a port. Choosing one opens it full screen with a slim bar back to the menu. */
+:root{
+  --paper:#E9EDF0; --panel:#FFFFFF; --sunk:#F3F6F8; --ink:#131B23; --muted:#56636E; --line:#C7D0D7;
+  --orange:#D46C12; --blue:#2860C2; --red:#C0392B; --grey:#7D8A95; --bad:#B3261E;
+  --display:'Barlow Condensed','Arial Narrow',Arial,sans-serif;
+  --body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#0E151B;--panel:#17212A;--sunk:#1D2832;--ink:#E5EBEF;--muted:#97A5B0;--line:#2C3A46;--orange:#F08A33;--blue:#6B9AEE;--red:#EE6A5B;--bad:#F2776C;color-scheme:dark;}}
+:root[data-theme="dark"]{--paper:#0E151B;--panel:#17212A;--sunk:#1D2832;--ink:#E5EBEF;--muted:#97A5B0;--line:#2C3A46;--orange:#F08A33;--blue:#6B9AEE;--red:#EE6A5B;--bad:#F2776C;color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);line-height:1.5}
+h1,h2,h3{font-family:var(--display);font-weight:700;text-transform:uppercase;line-height:1.02;margin:0;text-wrap:balance}
+p{margin:0}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+
+/* Menu */
+#menu{min-height:100%;display:flex;flex-direction:column}
+.hero{background:#121A21;color:#E5EBEF;padding:38px 0 0}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+.eyebrow{font-family:var(--mono);font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:#F08A33;font-weight:600}
+.hero h1{font-size:clamp(2.6rem,7vw,5rem);margin:10px 0 12px}
+.hero p.lede{color:#C9D3DA;max-width:68ch;font-size:1.08rem}
+.ports{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:30px}
+@media (max-width:900px){.ports{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.ports{grid-template-columns:1fr}}
+.port{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:8px;background:#1F2A33;border:1px solid #36424D;border-bottom:none;border-radius:6px 6px 0 0;overflow:hidden;color:#E5EBEF;padding-bottom:18px;transition:transform .15s,background .15s}
+.port:hover{background:#26323C;transform:translateY(-3px)}
+.port:focus-visible{outline:3px solid var(--c);outline-offset:-3px}
+.port .wire{display:grid;grid-template-columns:1fr 1fr;height:10px}
+.port .wire span:first-child{background:var(--c)}
+.port .wire span:last-child{background:repeating-linear-gradient(135deg,var(--c) 0 6px,#EEF1F3 6px 11px)}
+.port .pn{font-family:var(--mono);font-size:.7rem;letter-spacing:.12em;color:#8C99A4;padding:10px 16px 0;display:flex;justify-content:space-between}
+.port h2{font-size:1.75rem;padding:0 16px}
+.port p{color:#AAB6C0;font-size:.9rem;padding:0 16px}
+.port .meta{font-family:var(--mono);font-size:.72rem;color:#C9D3DA;padding:0 16px;display:flex;gap:6px;flex-wrap:wrap}
+.port .meta span{border:1px solid #36424D;border-radius:3px;padding:2px 7px}
+.port .go{margin:6px 16px 0;align-self:flex-start;font-weight:600;font-size:.9rem;background:var(--c);color:#fff;border-radius:4px;padding:7px 14px}
+.port.lock .go{background:transparent;border:1px solid #56636E;color:#C9D3DA}
+main.info{padding:30px 0 50px;flex:1}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.card h3{font-size:1.3rem}
+.card ol,.card ul{margin:0;padding-left:20px}
+.card li{margin-bottom:4px}
+.muted{color:var(--muted)}
+.keyrow{display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;color:#C9D3DA;font-size:.9rem}
+.keyrow.on{display:flex}
+.keyrow input{background:#1B252E;border:1px solid #36424D;border-radius:4px;padding:7px 10px;color:#E5EBEF;width:180px}
+.keyrow button{background:#E5EBEF;color:#121A21;border:none;border-radius:4px;padding:7px 14px;font-weight:600;cursor:pointer}
+.keyrow .msg{color:#F2776C}
+footer{border-top:1px solid var(--line);padding:16px 0 26px;font-size:.8rem;color:var(--muted)}
+
+/* App view */
+#app{display:none;height:100%;flex-direction:column}
+#app.on{display:flex}
+#menu.off{display:none}
+.bar{background:#121A21;color:#E5EBEF;display:flex;align-items:center;gap:14px;padding:6px 14px;border-bottom:3px solid var(--c);flex:none}
+.bar button{background:transparent;border:1px solid #56636E;color:#E5EBEF;border-radius:4px;padding:5px 12px;cursor:pointer;font-weight:600;font-size:.86rem}
+.bar button:hover{border-color:#E5EBEF}
+.bar .t{font-family:var(--display);font-size:1.2rem;text-transform:uppercase;letter-spacing:.02em}
+.bar .s{font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:#97A5B0;margin-left:auto}
+.frames{flex:1;position:relative}
+.frames iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none;background:var(--paper)}
+.frames iframe.on{display:block}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <section class="hero">
+    <div class="wrap">
+      <span class="eyebrow">Networking · practical session · main menu</span>
+      <h1>Foundry Hub Networking Lab</h1>
+      <p class="lede">Ada Okafor is turning an old foundry in Birmingham into a community tech hub, and it needs a network. Choose a mode below. Your progress in each mode is saved in this browser, so stay on the same laptop and browser for the whole session.</p>
+      <div class="ports" id="ports"></div>
+      <div class="keyrow" id="keyrow"><label for="lecKey">Lecturer key</label><input type="password" id="lecKey" autocomplete="off"><button type="button" id="lecGo">Open console</button><span class="msg" id="lecMsg" role="status"></span></div>
+    </div>
+  </section>
+  <main class="info">
+    <div class="wrap cols">
+      <div class="card">
+        <h3>Intended outcomes</h3>
+        <p class="muted">By the end of this session you should be able to:</p>
+        <ol><li>Identify and explain networking</li><li>Compare and assess networking types</li><li>Apply techniques associated with networking</li></ol>
+      </div>
+      <div class="card">
+        <h3>Which mode?</h3>
+        <ul>
+          <li><b>Network Simulation:</b> teams of 3–4, one laptop each. Covers Tasks 1–4 in three rounds, with incidents announced by your lecturer.</li>
+          <li><b>Red vs Blue Live:</b> two teams on two laptops, playing at the same time and swapping codes.</li>
+          <li><b>Red vs Blue Projector:</b> one shared screen, teams take turns.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Recommended reading</h3>
+        <ol style="font-size:.92rem">
+          <li>Robertazzi (2012) <i>Basics of Computer Networking</i></li>
+          <li>Kurose and Ross (2017) <i>Computer Networking: A Top-Down Approach</i>, 7th edn</li>
+          <li>Vicat-Blanc (2011) <i>Computing Networks: From Cluster to Cloud Computing</i></li>
+          <li>Schulz (2012) <i>Cloud and Virtual Data Storage Networking</i></li>
+          <li>Chao (2010) <i>Networking Systems Design and Development</i></li>
+        </ol>
+      </div>
+    </div>
+  </main>
+  <footer><div class="wrap"><a href="../../" style="color:inherit">← Class materials</a> · The Foundry Hub, Patchbay Networks and Ada Okafor are fictional. Figures are typical published values for teaching; real performance varies with version, interference and conditions.</div></footer>
+</div>
+
+<div id="app">
+  <div class="bar" id="bar"><button type="button" id="back">← Main menu</button><span class="t" id="appTitle"></span><span class="s" id="appSub"></span></div>
+  <div class="frames" id="frames"></div>
+</div>
+
+
+<script>
+(function(){
+"use strict";
+const APPS=[
+  {k:'sim',n:'01',t:'Network Simulation',c:'var(--orange)',d:'Trace requests, test a phone server, build and stress-test the hub\'s network, then bench-test five wireless technologies.',meta:['Tasks 1–4','Teams of 3–4','About 2 hours']},
+  {k:'live',n:'02',t:'Red vs Blue Live',c:'var(--red)',d:'Two teams build defences and attack each other at the same time, on two laptops. Swap short codes to connect.',meta:['Tasks 1–4','2 laptops','About 60 min']},
+  {k:'projector',n:'03',t:'Red vs Blue Projector',c:'var(--blue)',d:'The same battle, played turn by turn on one shared screen, with the lecturer clicking the answers.',meta:['Tasks 1–4','1 projector','About 45 min']},
+  {k:'lecturer',n:'04',t:'Lecturer Console',c:'var(--grey)',d:'Run-sheet clock, incident deck, class leaderboard and the model answers.',meta:['Lecturer only','Key required'],lock:true}
+];
+const KEY="patchbay"; // Change this before going live
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let unlocked=false; try{unlocked=sessionStorage.getItem('fh-lecturer')==='1';}catch(e){}
+// Inside Materials Share: a device where the lecturer has signed in opens the console without the key
+try{ if(localStorage.getItem('ms-auth')) unlocked=true; }catch(e){}
+
+$('#ports').innerHTML=APPS.map(a=>'<button type="button" class="port'+(a.lock?' lock':'')+'" data-app="'+a.k+'" style="--c:'+a.c+'"><span class="wire"><span></span><span></span></span><span class="pn"><span>PORT '+a.n+'</span>'+(a.lock?'<span>LOCKED</span>':'')+'</span><h2>'+esc(a.t)+'</h2><p>'+esc(a.d)+'</p><span class="meta">'+a.meta.map(m=>'<span>'+esc(m)+'</span>').join('')+'</span><span class="go">'+(a.lock?'Enter key':'Open')+'</span></button>').join('');
+
+const frames={};
+function openApp(k,push){
+  const a=APPS.find(x=>x.k===k); if(!a) return showMenu(false);
+  if(a.lock && !unlocked){ $('#keyrow').classList.add('on'); $('#lecKey').focus(); return; }
+  if(!frames[k]){
+    const f=document.createElement('iframe');
+    f.title=a.t; f.setAttribute('allow','clipboard-write');
+    f.src=k+'.html';
+    $('#frames').appendChild(f); frames[k]=f;
+  }
+  Object.keys(frames).forEach(x=>frames[x].classList.toggle('on',x===k));
+  $('#bar').style.setProperty('--c',a.c);
+  $('#appTitle').textContent=a.t;
+  $('#appSub').textContent=a.meta.join(' · ');
+  $('#menu').classList.add('off'); $('#app').classList.add('on');
+  document.title=a.t+' · Foundry Hub Networking Lab';
+  if(push && location.hash!=='#'+k) location.hash=k;
+  setTimeout(()=>{try{frames[k].focus();}catch(e){}},50);
+}
+function showMenu(push){
+  $('#app').classList.remove('on'); $('#menu').classList.remove('off');
+  document.title='Foundry Hub Networking Lab';
+  if(push && location.hash) location.hash='menu';
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-app]'); if(b) openApp(b.dataset.app,true);});
+$('#back').addEventListener('click',()=>showMenu(true));
+function tryKey(){
+  if($('#lecKey').value.trim().toLowerCase()===KEY){ unlocked=true; try{sessionStorage.setItem('fh-lecturer','1');}catch(e){} $('#lecMsg').textContent=''; $('#lecKey').value=''; $('#keyrow').classList.remove('on'); openApp('lecturer',true); }
+  else $('#lecMsg').textContent='That key is not recognised.';
+}
+$('#lecGo').addEventListener('click',tryKey);
+$('#lecKey').addEventListener('keydown',e=>{if(e.key==='Enter')tryKey();});
+function route(){ const h=location.hash.slice(1); if(APPS.some(a=>a.k===h)) openApp(h,false); else showMenu(false); }
+window.addEventListener('hashchange',route);
+route();
+})();
+</script>
+</body>
+</html>
