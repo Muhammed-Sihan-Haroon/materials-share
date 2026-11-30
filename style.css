@@ -362,4 +362,11 @@ button.ls-name:hover{border-color:var(--bad);text-decoration:line-through}
 .chip.ok{color:var(--ok);border-color:currentColor} .chip.bad{color:var(--bad);border-color:currentColor} .chip.warn{color:var(--warn);border-color:currentColor}
 .chk-note{color:var(--warn);font-size:.8rem;margin-top:3px}
 .chk-table td:nth-child(3){min-width:130px}
-.chk .chip{border-radius:8px}
+.chk .chip{border-radius:8px}/* labs */
+.kind.k-lab{background:#e6eefb;color:#2860c2}
+@media (prefers-color-scheme:dark){.kind.k-lab{background:#172943;color:#8fb3f2}}
+.lab-card{margin-bottom:16px}
+.lab-modes{width:100%;border-collapse:collapse}
+.lab-modes th,.lab-modes td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.lab-modes .small,.lab-card .small{font-size:.85rem}
+.tablewrap{overflow-x:auto}

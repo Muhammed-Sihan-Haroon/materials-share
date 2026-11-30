@@ -66,7 +66,7 @@
 
   // ---------- top bar
   const PAGES = [["dashboard", "dashboard.html", "Dashboard"], ["modules", "modules.html", "Modules"],
-    ["marking", "review.html", "Activities & marking"], ["live", "live.html", "Live quiz"], ["share", "admin.html", "Quick share"]];
+    ["marking", "review.html", "Activities & marking"], ["live", "live.html", "Live quiz"], ["labs", "labs.html", "Labs"], ["share", "admin.html", "Quick share"]];
   function topbar(page) {
     const host = $("ltop");
     if (!host) return;
@@ -263,6 +263,7 @@
         id: i.id, week: i.week, kind: i.kind, title: i.title, note: i.note || "", files: i.files || [], order: i.order, published: i.published,
         ...(released(i) ? { key: i.key } : { lock: Date.parse(i.at) }),
         ...(i.activity ? { activity: i.activity.code } : {}),
+        ...(i.lab ? { lab: { path: i.lab.path, mode: i.lab.mode || "" } } : {}),
       })),
     };
   }

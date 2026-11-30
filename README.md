@@ -279,6 +279,15 @@ Students then go to `get.yourdomain.com`.
 - **Using OpenAI (GPT) instead:** add a secret called `OPENAI_API_KEY` to the worker (Settings → Variables and secrets → Add → type *Secret*). When it is set, drafts use OpenAI instead of Workers AI. The default model is `gpt-5.4-mini`; add a text variable `OPENAI_MODEL` to choose another. Delete the secret to go back to Workers AI. Submission text is then sent to OpenAI's API, so check this fits your institution's data policy.
 - Student work is sent as text to Workers AI only when you click an AI button; the student submit page tells students an AI tool may help draft feedback.
 
+### Labs (interactive practicals)
+
+Browser-based practicals live in the site under `lab/<name>/` and are listed in `labs.js`. The first is the **Foundry Hub Networking Lab** (`lab/networking/`: network simulation, Red vs Blue live and projector modes, and a lecturer console).
+
+- **Labs** in the lecturer menu lists each lab with a link to every mode and to its lecturer console.
+- On the **Modules** page, **Add lab** in a week puts the lab in that week, opening in the mode you choose. Students see **Open lab** when they enter the module code, and it opens in a new tab. Draft, published and scheduled work as for any other item, and the link is stored encrypted like the rest of the module.
+- On a device where you've signed in as lecturer, the lab's own Lecturer Console opens without its key.
+- The lab pages are public files like the rest of the site, and the lab's answers are in its page code (see `lab/networking/README.md`).
+
 ### Checking written work: AI use, citations and references
 
 Open a submission and click **Check AI use & references**. It reads the files in your browser (Word, PDF, PowerPoint, text) and shows:

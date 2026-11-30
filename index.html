@@ -705,7 +705,9 @@
   }
 
   // ---------- module
-  const KIND = { material: "Material", worksheet: "Worksheet", answer: "Answers", activity: "Activity" };
+  const KIND = { material: "Material", worksheet: "Worksheet", answer: "Answers", activity: "Activity", lab: "Lab" };
+  // labs live in this site under lab/<name>/; anything else is ignored
+  const labHref = (x) => (x && /^lab\/[a-z0-9-]+\/$/.test(x.path) ? x.path + (/^[a-z0-9-]*$/.test(x.mode || "") && x.mode ? "#" + x.mode : "") : null);
   const WEEK = 7 * 864e5;
   let openWeeks = new Set();
 
@@ -808,6 +810,17 @@
       go.textContent = "Open activity";
       go.onclick = () => { $("code").value = MS.pretty(i.activity); load(i.activity); };
       row.append(go);
+    } else if (i.lab && isOpenItem(i)) {
+      const href = labHref(i.lab);
+      if (href) {
+        const go = document.createElement("a");
+        go.className = "btn small";
+        go.textContent = "Open lab";
+        go.href = href;
+        go.target = "_blank";
+        go.rel = "noopener";
+        row.append(go);
+      }
     } else if (!isOpenItem(i)) {
       const lock = document.createElement("span");
       lock.className = "chip partly";

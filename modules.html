@@ -85,6 +85,15 @@
       <select id="dAct"></select>
       <p class="hint">Create activities on the <a href="review.html">Activities &amp; marking</a> page first.</p>
     </div>
+    <div id="dLabPick" hidden>
+      <label for="dLab">Lab</label>
+      <select id="dLab"></select>
+      <label for="dLabTitle">Title students see</label>
+      <input id="dLabTitle" maxlength="160">
+      <label for="dLabNote">Note for students (optional)</label>
+      <textarea id="dLabNote" style="min-height:60px" maxlength="1000" placeholder="e.g. Work in your team of 3–4 on one laptop; keep the same browser all session."></textarea>
+      <p class="hint">Labs are listed on the <a href="labs.html">Labs</a> page. Students open the lab in a new tab.</p>
+    </div>
     <div id="dFileFields">
       <label for="dName">Title</label>
       <input id="dName" maxlength="160">
@@ -119,12 +128,13 @@
 <script src="shared.js"></script>
 <script src="gh.js"></script>
 <script src="lecturer.js"></script>
+<script src="labs.js"></script>
 <script>
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
   const el = Lecturer.el;
-  const KIND = { material: "Material", worksheet: "Worksheet", answer: "Answers", activity: "Activity" };
+  const KIND = { material: "Material", worksheet: "Worksheet", answer: "Answers", activity: "Activity", lab: "Lab" };
   const MAX_FILE = 50 * 1024 * 1024;
   let L = null, ix = null, M = null, editing = null, open = new Set();
 
@@ -355,6 +365,7 @@
       const acts = el("div", { class: "actions" },
         el("button", { type: "button", class: "btn ghost small", text: "Add files", onclick: () => fileIn.click() }),
         el("button", { type: "button", class: "btn ghost small", text: "Add activity", onclick: () => addActivity(w.n) }),
+        el("button", { type: "button", class: "btn ghost small", text: "Add lab", onclick: () => addLab(w.n) }),
         drafts ? el("button", { type: "button", class: "btn small", text: `Publish ${drafts} draft${drafts === 1 ? "" : "s"}`, onclick: () => publishWeek(w.n) }) : null,
         fileIn);
       sec.append(el("div", { class: "week-head" }, toggle, acts));
@@ -393,6 +404,7 @@
     const main = el("div", { class: "item-main" },
       el("div", {}, el("span", { class: "kind k-" + i.kind, text: KIND[i.kind] }), " ", el("b", { text: i.title })),
       i.activity ? el("div", { class: "muted", text: "Students open activity " + MS.pretty(i.activity.code) })
+        : i.lab ? el("div", { class: "muted", text: "Students open the lab: " + labLabel(i.lab) })
         : el("div", { class: "muted", text: files || "No files" }));
     const sibs = itemsOf(i.week);
     const k = sibs.indexOf(i);
@@ -529,15 +541,48 @@
   function editItem(i) {
     editing = i;
     pending = []; removed = [];
-    $("dTitleH").textContent = i.kind === "activity" ? "Edit activity link" : "Edit item";
+    $("dTitleH").textContent = i.kind === "activity" ? "Edit activity link" : i.kind === "lab" ? "Edit lab" : "Edit item";
     $("dActivityPick").hidden = true;
-    $("dFileFields").hidden = i.kind === "activity";
+    $("dLabPick").hidden = i.kind !== "lab";
+    if (i.kind === "lab") { fillLabs(i.lab); $("dLabTitle").value = i.title; $("dLabNote").value = i.note || ""; }
+    $("dFileFields").hidden = i.kind === "activity" || i.kind === "lab";
     $("dName").value = i.title;
-    $("dKind").value = i.kind === "activity" ? "material" : i.kind;
+    $("dKind").value = i.kind === "activity" || i.kind === "lab" ? "material" : i.kind;
     fillWeeks($("dWeek"), i.week);
     $("dNote").value = i.note || "";
     setVis(i.status, i.at);
     renderDlgFiles();
+    $("dMsg").textContent = "";
+    dlg.showModal();
+  }
+
+  // ---------- labs (lab/<name>/ folders listed in labs.js)
+  const labOf = (id) => (window.LABS || []).find((l) => l.id === id);
+  const labLabel = (x) => { const l = labOf(x.id); const m = l && l.modes.find((k) => k.k === (x.mode || "")); return (l ? l.title : x.path) + (m ? " · " + m.t : ""); };
+  function fillLabs(cur) {
+    const sel = $("dLab");
+    sel.textContent = "";
+    for (const l of window.LABS || []) for (const m of l.modes)
+      sel.append(el("option", { value: l.id + "|" + m.k, text: l.title + ": " + m.t }));
+    if (cur) sel.value = cur.id + "|" + (cur.mode || "");
+  }
+  function addLab(week) {
+    if (!(window.LABS || []).length) { alert("There are no labs on this site yet."); return; }
+    editing = { id: MS.randHex(16), week, kind: "lab", title: "", note: "", status: "published", at: null, key: MS.b64e(MS.randKey()), files: [],
+      created: now(), published: null, order: itemsOf(week).length, _new: true };
+    pending = []; removed = [];
+    $("dTitleH").textContent = `Add lab to week ${week}`;
+    $("dActivityPick").hidden = true;
+    $("dFileFields").hidden = true;
+    $("dLabPick").hidden = false;
+    fillLabs(null);
+    $("dLabTitle").value = "";
+    $("dLabNote").value = "";
+    $("dLab").onchange = () => { if (!$("dLabTitle").dataset.typed) $("dLabTitle").value = $("dLab").selectedOptions[0].text; };
+    $("dLabTitle").oninput = () => { $("dLabTitle").dataset.typed = "1"; };
+    delete $("dLabTitle").dataset.typed;
+    $("dLab").onchange();
+    setVis("published", null);
     $("dMsg").textContent = "";
     dlg.showModal();
   }
@@ -550,6 +595,7 @@
       created: now(), published: null, order: itemsOf(week).length, _new: true };
     pending = []; removed = [];
     $("dTitleH").textContent = `Add activity to week ${week}`;
+    $("dLabPick").hidden = true;
     $("dActivityPick").hidden = false;
     $("dFileFields").hidden = true;
     const sel = $("dAct");
@@ -571,7 +617,15 @@
       if (vis === "scheduled" && !$("dAt").value) return Lecturer.say($("dMsg"), "Choose when it opens.", "err");
       try {
         let entries = [];
-        if (i.kind === "activity" || i._new) {
+        if (i.kind === "lab") {
+          const [id, mode] = $("dLab").value.split("|");
+          const lab = labOf(id);
+          if (!lab) return Lecturer.say($("dMsg"), "Choose a lab.", "err");
+          const title = $("dLabTitle").value.trim() || lab.title;
+          i.lab = { id, path: lab.path, mode: mode || "" };
+          Object.assign(i, { title, note: $("dLabNote").value.trim() });
+          if (i._new) { delete i._new; M.items.push(i); }
+        } else if (i.kind === "activity" || i._new) {
           const a = ix.activities.find((x) => x.id === $("dAct").value) || ix.activities.find((x) => i.activity && x.id === i.activity.id);
           if (i._new) {
             if (!a) return Lecturer.say($("dMsg"), "Choose an activity.", "err");
