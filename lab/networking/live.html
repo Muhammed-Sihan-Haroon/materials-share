@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foundry Hub Red vs Blue Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+
+/* Layout idea: a projected war-room board. Red attacks from a hand of cards, Blue defends with a network built on a credit budget; every round ends with the answer reveal. */
+:root{
+  --paper:#E9EDF0; --panel:#FFFFFF; --sunk:#F3F6F8; --ink:#131B23; --muted:#56636E; --line:#C7D0D7;
+  --red:#C0392B; --redbg:#FBE7E4; --blue:#2860C2; --bluebg:#E3ECFA;
+  --ok:#1C7441; --okbg:#E1F2E7; --bad:#B3261E; --badbg:#FBE5E3; --warn:#9A6A00; --warnbg:#FBF0D6;
+  --display:'Barlow Condensed','Arial Narrow',Arial,sans-serif;
+  --body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  --side:var(--ink);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--paper:#0E151B;--panel:#17212A;--sunk:#1D2832;--ink:#E5EBEF;--muted:#97A5B0;--line:#2C3A46;--red:#EE6A5B;--redbg:#3A1D1A;--blue:#6B9AEE;--bluebg:#172943;--ok:#56C784;--okbg:#173325;--bad:#F2776C;--badbg:#3A1C1A;--warn:#E8B23A;--warnbg:#3A2E12;color-scheme:dark;}
+}
+:root[data-theme="dark"]{--paper:#0E151B;--panel:#17212A;--sunk:#1D2832;--ink:#E5EBEF;--muted:#97A5B0;--line:#2C3A46;--red:#EE6A5B;--redbg:#3A1D1A;--blue:#6B9AEE;--bluebg:#172943;--ok:#56C784;--okbg:#173325;--bad:#F2776C;--badbg:#3A1C1A;--warn:#E8B23A;--warnbg:#3A2E12;color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.5}
+h1,h2,h3,h4{font-family:var(--display);font-weight:700;text-transform:uppercase;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(2.4rem,6vw,4.2rem)} h2{font-size:clamp(1.8rem,4vw,2.6rem)} h3{font-size:1.4rem} h4{font-size:1.12rem}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--side);outline-offset:2px}
+.muted{color:var(--muted)}
+.mono{font-family:var(--mono)}
+
+/* Scoreboard */
+.board{background:#121A21;color:#E5EBEF;position:sticky;top:0;z-index:10}
+.board .wrap{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;padding-top:10px;padding-bottom:10px}
+.tm{display:flex;align-items:center;gap:14px;padding:8px 14px;border-radius:6px;background:#1B252E;border:2px solid transparent}
+.tm.r{border-color:transparent}
+.tm.right{flex-direction:row-reverse;text-align:right}
+.tm .sw{width:14px;align-self:stretch;border-radius:3px;background:var(--c)}
+.tm .nm{font-family:var(--display);font-size:1.5rem;text-transform:uppercase;line-height:1}
+.tm .rl{font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:#97A5B0}
+.tm .sc{font-family:var(--mono);font-size:2.4rem;font-weight:600;margin-left:auto;font-variant-numeric:tabular-nums;line-height:1}
+.tm.right .sc{margin-left:0;margin-right:auto}
+.tm.att{border-color:var(--c)}
+.mid{display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--mono);font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:#97A5B0;text-align:center;min-width:150px}
+.mid b{font-family:var(--display);font-size:1.3rem;color:#E5EBEF;letter-spacing:.02em}
+@media (max-width:760px){.board .wrap{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;order:-1}}
+
+main{padding:24px 0 70px}
+.view{display:none}
+.view.on{display:flex;flex-direction:column;gap:22px}
+.eyebrow{font-family:var(--mono);font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:var(--side);font-weight:600}
+.lede{font-size:1.08rem;max-width:74ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.btn{border:1.5px solid var(--ink);background:var(--ink);color:var(--paper);border-radius:4px;padding:10px 18px;font-weight:600;cursor:pointer;font-size:.95rem}
+.btn:hover{filter:brightness(1.15)}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--ink)}
+.btn.side{background:var(--side);border-color:var(--side);color:#fff}
+.btn.small{padding:5px 11px;font-size:.84rem}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:.86rem;color:var(--muted);flex:1;min-width:180px}
+input[type=text],select{background:var(--sunk);border:1px solid var(--line);border-radius:4px;padding:9px 11px;color:var(--ink)}
+.pill{display:inline-block;font-family:var(--mono);font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;border-radius:999px;padding:2px 10px;white-space:nowrap}
+.pill.ok{background:var(--okbg);color:var(--ok)} .pill.bad{background:var(--badbg);color:var(--bad)} .pill.warn{background:var(--warnbg);color:var(--warn)} .pill.na{background:var(--sunk);color:var(--muted)}
+
+/* Rules strip */
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.rule{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.rule .n{font-family:var(--display);font-size:2rem;color:var(--muted);line-height:1}
+.rule p{font-size:.9rem;color:var(--muted)}
+table.pts{border-collapse:collapse;width:100%;font-size:.92rem}
+table.pts td,table.pts th{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left}
+table.pts th{font-family:var(--mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+table.pts tr:last-child td{border-bottom:none}
+
+/* Build */
+.credits{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--side);border-radius:6px;padding:14px 18px;position:sticky;top:96px;z-index:5}
+.credits .big{font-family:var(--mono);font-size:2rem;font-weight:600;font-variant-numeric:tabular-nums}
+.dots{display:flex;gap:4px;flex-wrap:wrap}
+.dots i{width:16px;height:16px;border-radius:3px;border:1.5px solid var(--side)}
+.dots i.used{background:var(--side)}
+.dots i.over{background:var(--bad);border-color:var(--bad)}
+.decs{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.dec{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.dec p{font-size:.88rem;color:var(--muted)}
+.opts{display:flex;flex-direction:column;gap:6px}
+.opt{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1.5px solid var(--line);background:var(--sunk);border-radius:6px;padding:9px 12px;cursor:pointer;text-align:left;font-size:.93rem}
+.opt:hover:not(:disabled){border-color:var(--side)}
+.opt[aria-pressed="true"]{border-color:var(--side);background:var(--side);color:#fff}
+.opt .cost{font-family:var(--mono);font-size:.78rem;white-space:nowrap}
+.opt:disabled{cursor:default}
+
+/* Loadout summary */
+.loadout{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.lo{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:5px;padding:8px 12px;font-size:.86rem}
+.lo b{display:block;font-family:var(--mono);font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:500}
+.lo.patched{border-left-color:var(--ok)}
+
+/* Attack hand */
+.hand{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.acard{all:unset;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-top:6px solid var(--red);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:6px;min-height:150px}
+.acard:hover{border-color:var(--red)}
+.acard:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.acard .k{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--red)}
+.acard p{font-size:.86rem;color:var(--muted)}
+.acard.used{opacity:.4;cursor:not-allowed;border-top-color:var(--line)}
+
+/* Round */
+.stage{display:grid;grid-template-columns:330px 1fr;gap:18px;align-items:start}
+@media (max-width:900px){.stage{grid-template-columns:1fr}}
+.attackbox{background:var(--panel);border:1px solid var(--red);border-top:8px solid var(--red);border-radius:6px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.attackbox .tgt{font-family:var(--mono);font-size:.78rem;color:var(--muted)}
+.steps{display:flex;gap:6px;flex-wrap:wrap}
+.steps span{font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:3px;background:var(--sunk);color:var(--muted)}
+.steps span.on{background:var(--ink);color:var(--paper)}
+.steps span.done{background:var(--okbg);color:var(--ok)}
+.qbox{background:var(--panel);border:1px solid var(--line);border-left:8px solid var(--side);border-radius:6px;padding:22px;display:flex;flex-direction:column;gap:14px}
+.qbox .who{font-family:var(--mono);font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--side);font-weight:600}
+.qbox .q{font-size:clamp(1.25rem,2.4vw,1.7rem);font-weight:600;line-height:1.3}
+.ans{display:grid;grid-template-columns:1fr;gap:10px}
+.an{display:flex;gap:14px;align-items:center;border:2px solid var(--line);background:var(--sunk);border-radius:8px;padding:14px 16px;cursor:pointer;text-align:left;font-size:clamp(1rem,1.7vw,1.2rem)}
+.an:hover:not(:disabled){border-color:var(--side)}
+.an .L{font-family:var(--mono);font-weight:600;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--panel);border:1.5px solid var(--line);flex:none}
+.an.gone{opacity:.25;text-decoration:line-through;cursor:not-allowed}
+.an.right{border-color:var(--ok);background:var(--okbg)}
+.an.wrong{border-color:var(--bad);background:var(--badbg)}
+.an:disabled{cursor:default}
+.timer{font-family:var(--mono);font-size:1.6rem;font-weight:600;font-variant-numeric:tabular-nums}
+.timer.low{color:var(--bad)}
+.verdict{border-radius:8px;padding:22px;display:flex;flex-direction:column;gap:10px}
+.verdict.breach{background:var(--redbg);border:2px solid var(--red)}
+.verdict.blocked,.verdict.fizzle{background:var(--bluebg);border:2px solid var(--blue)}
+.verdict.mitigated{background:var(--warnbg);border:2px solid var(--warn)}
+.verdict .vt{font-family:var(--display);font-size:clamp(2rem,5vw,3.2rem);text-transform:uppercase;line-height:1}
+.reveal{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.rv{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.rv .tag{font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.rv .a{font-weight:600;color:var(--ok)}
+.rv p{font-size:.94rem}
+
+/* Log */
+.log{display:flex;flex-direction:column;gap:6px}
+.lg{display:grid;grid-template-columns:70px 1fr auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:8px 12px;font-size:.88rem}
+.lg .r{font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+
+/* Final */
+.winner{background:#121A21;color:#E5EBEF;border-radius:8px;padding:30px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.winner .big{font-family:var(--display);font-size:clamp(2.6rem,8vw,5rem);text-transform:uppercase;line-height:1}
+.sheet{display:flex;flex-direction:column;gap:8px}
+.sq{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:12px 14px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:.92rem}
+.sq .t{font-family:var(--mono);font-size:.7rem;color:var(--muted);text-transform:uppercase;grid-row:span 3;padding-top:3px;min-width:58px}
+.sq .ca{color:var(--ok);font-weight:600}
+#sheetOut{display:none;width:100%;min-height:200px;font-family:var(--mono);font-size:.8rem;background:var(--sunk);border:1px solid var(--line);border-radius:4px;padding:10px;color:var(--ink)}
+#sheetOut.show{display:block}
+footer{border-top:1px solid var(--line);padding:16px 0 28px;font-size:.8rem;color:var(--muted)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:4px;font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .25s;z-index:30}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Simultaneous play additions */
+.why{background:var(--sunk);border-radius:6px;padding:12px 14px;display:flex;flex-direction:column;gap:7px;font-size:.88rem;border-left:4px solid var(--side)}
+.why .h{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.why p{color:var(--ink);font-size:.88rem}
+.why .dyk{background:var(--panel);border:1px dashed var(--line);border-radius:5px;padding:8px 10px;color:var(--muted)}
+.why .dyk b{color:var(--ink)}
+.effects{display:flex;flex-wrap:wrap;gap:6px}
+.fx{font-family:var(--mono);font-size:.72rem;border-radius:999px;padding:3px 10px}
+.fx.ok{background:var(--okbg);color:var(--ok)} .fx.bad{background:var(--badbg);color:var(--bad)}
+.radar{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.radar .lbl{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+.radar span.r{font-size:.74rem;padding:3px 9px;border-radius:999px;font-weight:500}
+.radar span.r.ok{background:var(--okbg);color:var(--ok)} .radar span.r.bad{background:var(--badbg);color:var(--bad)}
+.credits{flex-wrap:wrap}
+.rv .why{border-left-color:var(--muted)}
+.dykcard{background:var(--panel);border:1px dashed var(--side);border-radius:6px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
+.dykcard .ic{font-family:var(--display);font-size:1.6rem;line-height:1;color:var(--side)}
+.rbrev{display:flex;flex-direction:column;gap:8px}
+.rbi{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:6px;padding:12px 14px;display:flex;flex-direction:column;gap:5px;font-size:.92rem}
+.rbi .t{font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.phases{display:flex;gap:6px;flex-wrap:wrap}
+.phases span{font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;padding:5px 10px;border-radius:3px;background:#1B252E;color:#97A5B0}
+.phases span.on{background:var(--side);color:#fff}
+.phases span.done{color:#56C784}
+.topbar .wrap{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}
+.topbar{background:#121A21;color:#E5EBEF;position:sticky;top:0;z-index:10}
+.me{display:flex;align-items:center;gap:12px}
+.me .sw{width:14px;height:38px;border-radius:3px;background:var(--side)}
+.me .nm{font-family:var(--display);font-size:1.5rem;text-transform:uppercase;line-height:1}
+.me .rl{font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:#97A5B0}
+.me .sc{font-family:var(--mono);font-size:2rem;font-weight:600;margin-left:10px;font-variant-numeric:tabular-nums}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:640px){.sides{grid-template-columns:1fr}}
+.sidebtn{all:unset;cursor:pointer;border:2px solid var(--line);border-left:10px solid var(--c);border-radius:8px;padding:18px;background:var(--panel);display:flex;flex-direction:column;gap:4px}
+.sidebtn[aria-pressed="true"]{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 25%,transparent)}
+.sidebtn:focus-visible{outline:3px solid var(--c);outline-offset:2px}
+.sidebtn .big{font-family:var(--display);font-size:1.8rem;text-transform:uppercase}
+.rb{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--blue);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.rb .th{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--blue)}
+.rb .q{font-weight:600}
+.rb .an{padding:10px 12px;font-size:.95rem}
+.rb .an[aria-pressed="true"]{border-color:var(--blue);background:var(--bluebg)}
+.codebig{background:#121A21;color:#E5EBEF;border-radius:8px;padding:22px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.codebig .c{font-family:var(--mono);font-size:clamp(2rem,7vw,3.6rem);font-weight:600;letter-spacing:.1em;line-height:1}
+.codein{font-family:var(--mono);font-size:1.4rem;letter-spacing:.1em;text-transform:uppercase;padding:10px 14px;width:min(100%,320px)}
+.msg{font-size:.9rem}
+.msg.bad{color:var(--bad)} .msg.ok{color:var(--ok)}
+.final{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.fteam{background:var(--panel);border:1px solid var(--line);border-top:8px solid var(--c);border-radius:6px;padding:18px;display:flex;flex-direction:column;gap:6px}
+.fteam .tot{font-family:var(--mono);font-size:2.6rem;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.fteam .br{font-family:var(--mono);font-size:.82rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="wrap">
+    <div class="me"><span class="sw"></span><div><div class="nm" id="meName">Not joined</div><div class="rl" id="meRole">Choose your team</div></div><span class="sc" id="meScore"></span></div>
+    <div class="phases" id="phases"></div>
+  </div>
+</div>
+
+<main><div class="wrap">
+
+<!-- JOIN -->
+<section class="view" data-v="join">
+  <span class="eyebrow">Networking · attack and defend · both teams at once</span>
+  <h1>Red vs Blue Live</h1>
+  <p class="lede">Each team plays on its own laptop at the same time. Each team builds the hub's network and writes a runbook of answers for when it is attacked, then swaps a short code with the other team. Each team then attacks the other's network. The other team's runbook decides whether each attack lands, and the answers appear on screen after every attack. At the end, the teams swap a result code to get the final score.</p>
+  <div class="card stack">
+    <h3>1. Which team are you?</h3>
+    <div class="sides">
+      <button class="sidebtn" type="button" data-side="0" style="--c:var(--red)"><span class="big">Red</span><span class="muted">Team A</span></button>
+      <button class="sidebtn" type="button" data-side="1" style="--c:var(--blue)"><span class="big">Blue</span><span class="muted">Team B</span></button>
+    </div>
+    <div class="row">
+      <label class="f" for="teamName">Team name<input type="text" id="teamName" placeholder="e.g. The Packet Pushers"></label>
+      <label class="f" for="perTeam" style="max-width:240px">Attacks each team plays<select id="perTeam"><option>3</option><option>4</option><option selected>5</option><option>6</option></select></label>
+    </div>
+    <p class="muted" style="font-size:.86rem">Both teams must choose the same number of attacks. Your lecturer will tell you how many.</p>
+  </div>
+  <div class="card stack">
+    <h3>How the session runs</h3>
+    <ol style="margin:0;padding-left:20px">
+      <li><b>Build (about 15 min):</b> spend 10 credits on your network and answer all 10 runbook questions.</li>
+      <li><b>Swap codes:</b> read your defence code to the other team and type in theirs.</li>
+      <li><b>Attack (about 20 min):</b> study their network, pick attacks aimed at its gaps and answer the intel questions.</li>
+      <li><b>Results:</b> swap result codes, see the final score and go through the answer sheet together.</li>
+    </ol>
+    <table class="pts" style="margin-top:6px">
+      <thead><tr><th>Outcome</th><th>When</th><th>Attackers</th><th>Defenders</th></tr></thead>
+      <tbody>
+        <tr><td><b>Fizzled</b></td><td>Intel question answered wrongly</td><td>0</td><td>+1</td></tr>
+        <tr><td><b>Blocked</b></td><td>Their network already defends against it</td><td>0</td><td>+3</td></tr>
+        <tr><td><b>Contained</b></td><td>Network exposed, but their runbook answer was right</td><td>+1</td><td>+1</td></tr>
+        <tr><td><b>Breach</b></td><td>Network exposed and their runbook answer was wrong</td><td>+3</td><td>0</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="row"><button class="btn side" type="button" id="joinBtn">Start building</button><span class="msg bad" id="joinMsg"></span></div>
+</section>
+
+<!-- BUILD -->
+<section class="view" data-v="build">
+  <span class="eyebrow">Phase 1 · build your defences</span>
+  <h2>Build the hub's network</h2>
+  <p class="lede">You have 10 credits. Securing everything costs 14, so something will stay exposed. The other team will see your network, so think about which gap is least likely to be attacked.</p>
+  <div class="credits"><div><div class="mono muted" style="font-size:.72rem;letter-spacing:.08em;text-transform:uppercase">Credits spent</div><div class="big" id="credTxt">0 / 10</div></div><div class="dots" id="credDots"></div><span class="mono muted" id="rbCount" style="margin-left:auto;font-size:.85rem"></span><div class="radar" id="radar" style="flex-basis:100%" aria-live="polite"></div></div>
+  <div class="decs" id="decs"></div>
+  <div class="stack">
+    <h3>Incident runbook</h3>
+    <p class="muted" style="max-width:75ch">For each threat, choose what your team would do or say. If the other team attacks a gap in your network, this answer decides whether the attack is <b>contained</b> or becomes a <b>breach</b>. Answer all 10.</p>
+    <div class="decs" id="runbook"></div>
+  </div>
+  <div class="row"><button class="btn side" type="button" id="makeCode">Lock in and get our defence code</button><span class="msg bad" id="buildMsg"></span></div>
+</section>
+
+<!-- SWAP -->
+<section class="view" data-v="swap">
+  <span class="eyebrow">Phase 2 · swap defence codes</span>
+  <h2>Swap codes with the other team</h2>
+  <div class="codebig"><span class="mono" style="font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;opacity:.75">Your defence code: read it to the other team</span><span class="c" id="myCode"></span><span style="font-size:.88rem;opacity:.8">It contains your network and runbook. It can't be changed now.</span></div>
+  <div class="card stack">
+    <label class="f" for="oppCode" style="color:var(--ink);font-weight:600">Type in the other team's defence code<input type="text" class="codein" id="oppCode" placeholder="XXX-XXX-XXX" autocomplete="off" spellcheck="false"></label>
+    <div class="row"><button class="btn side" type="button" id="oppBtn">Load their network</button><span class="msg" id="oppMsg"></span></div>
+  </div>
+  <div class="row"><button class="btn ghost small" type="button" id="backBuild">Go back and change our build</button></div>
+</section>
+
+<!-- PICK -->
+<section class="view" data-v="pick">
+  <span class="eyebrow" id="pickEye">Phase 3 · attack</span>
+  <h2 id="pickTitle">Choose your attack</h2>
+  <div class="stack">
+    <h4 id="loTitle">Their network</h4>
+    <div class="loadout" id="loadout"></div>
+  </div>
+  <div class="hand" id="hand"></div>
+  <div class="stack"><h4>Your attacks so far</h4><div class="log" id="log"></div></div>
+</section>
+
+<!-- ROUND -->
+<section class="view" data-v="round">
+  <div class="stage">
+    <div class="attackbox" id="attackBox"></div>
+    <div class="stack" id="roundMain"></div>
+  </div>
+</section>
+
+<!-- RESULTS -->
+<section class="view" data-v="results">
+  <span class="eyebrow">Phase 4 · results</span>
+  <h2 id="resTitle">Swap result codes</h2>
+  <div class="codebig"><span class="mono" style="font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;opacity:.75">Your result code: read it to the other team</span><span class="c" id="myResult"></span><span style="font-size:.88rem;opacity:.8" id="myResultCap"></span></div>
+  <div class="card stack" id="oppResBox">
+    <label class="f" for="oppRes" style="color:var(--ink);font-weight:600">Type in the other team's result code<input type="text" class="codein" id="oppRes" placeholder="XXXX-XXX" autocomplete="off" spellcheck="false"></label>
+    <div class="row"><button class="btn side" type="button" id="oppResBtn">Show final score</button><span class="msg" id="oppResMsg"></span></div>
+  </div>
+  <div id="finalBox" class="stack"></div>
+  <div class="stack"><h3>Your runbook review</h3><p class="muted" style="max-width:75ch">Every answer your team put in its runbook, with why it was right or wrong. Go through the red ones together.</p><div class="rbrev" id="rbReview"></div></div>
+  <div class="grid2">
+    <div class="card stack"><h3>Debrief questions</h3>
+      <ol style="margin:0;padding-left:20px">
+        <li>Which defence was worth its credits? Which gap did the other team find?</li>
+        <li>Which attack surprised you, and which task in the activity explains it?</li>
+        <li>Compare wired and wireless: where did each fail in this game?</li>
+        <li>Which wireless technology would you never use for door entry, and why?</li>
+        <li>Self-analysis: did your team solve every question? Why or why not?</li>
+      </ol>
+    </div>
+    <div class="card stack"><h3>Looking back</h3>
+      <p>Write down what you feel you have learnt during this session.</p>
+      <p>Score your contribution to this session from 1 (not at all) to 5 (fully).</p>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="row" style="justify-content:space-between"><h3>Answer sheet</h3><div class="row"><button class="btn ghost small" type="button" id="allQ">Show all 20 questions</button><button class="btn small" type="button" id="copySheet">Copy answer sheet</button></div></div>
+    <textarea id="sheetOut" readonly aria-label="Answer sheet text"></textarea>
+    <div class="sheet" id="sheet"></div>
+  </div>
+  <div class="row"><button class="btn ghost" type="button" id="newGame">New game</button></div>
+</section>
+
+</div></main>
+<footer><div class="wrap">The Foundry Hub is fictional. Figures are typical published values for teaching; real performance varies with version, interference and conditions.</div></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script id="core">
+
+var RB=(function(){
+"use strict";
+const BUDGET=10;
+const DECS=[
+  {k:'sec',t:'Wi-Fi security',d:'How guests and staff join the Wi-Fi.',o:[['open','Open, no password',0],['wep','WEP',0],['wpa2w','WPA2 with "foundry123"',1],['wpa2s','WPA2 with a long random passphrase',2],['wpa3','WPA3',2]]},
+  {k:'guest',t:'Guest network',d:'Can café guests reach the till and NAS?',o:[['flat','One flat network for everyone',0],['sep','Separate guest network',2]]},
+  {k:'port',t:'Switch port security',d:'Spare network sockets in the events hall.',o:[['off','Ports left live',0],['on','Lock unused ports',1]]},
+  {k:'till',t:'Café till connection',d:'The card terminal and till.',o:[['wifi','Wi-Fi',0],['wired','Fast Ethernet cable',1]]},
+  {k:'ch',t:'Café access point channel',d:'The café AP sits near the counter, where a microwave will be installed.',o:[['6','Channel 6 (factory default)',0],['11','Channel 11',0],['1','Channel 1',0]]},
+  {k:'hall',t:'Events hall coverage',d:'The hall is used for talks and open days.',o:[['none','No access point in the hall',0],['ap','Add an access point',2]]},
+  {k:'host',t:'Booking website',d:'Where the public books desks and rooms.',o:[['phone','Ada\'s old phone',0],['cloud','Hosted cloud server',1]]},
+  {k:'backup',t:'Backup internet',d:'If the fibre line goes down.',o:[['none','No backup',0],['lte','4G (LTE) router',2]]},
+  {k:'gate',t:'Car-park gate camera',d:'112 m from the switch along the drive.',o:[['eth','Fast Ethernet cable along the drive',1],['wifi','Outdoor Wi-Fi access point',2]]},
+  {k:'door',t:'Member door entry',d:'How members unlock the front door.',o:[['bt','Bluetooth proximity unlock',0],['nfc','NFC tap reader',1]]}
+];
+const DEFAULT={sec:'open',guest:'flat',port:'off',till:'wifi',ch:'6',hall:'none',host:'phone',backup:'none',gate:'eth',door:'bt'};
+function cost(L){ let c=0; DECS.forEach(d=>{const o=d.o.find(x=>x[0]===L[d.k]); if(o) c+=o[2];}); return c; }
+function label(k,v){ const d=DECS.find(x=>x.k===k); const o=d.o.find(x=>x[0]===v); return o?o[1]:v; }
+
+const ATTACKS=[
+  {id:'war',t:'War-driver',task:'Task 3',target:'Wi-Fi security',story:'A car with an antenna parks outside and attacks the Wi-Fi from the car park.',
+   vuln:L=>['open','wep','wpa2w'].includes(L.sec), fix:{sec:'wpa3'},
+   why:{hit:'Wi-Fi signals leave the building, so an attacker never has to come inside. Open networks give instant access, WEP cracks in minutes and a short WPA2 passphrase falls to a wordlist.', miss:'A long WPA2 passphrase or WPA3 stops offline guessing, so the attacker in the car park gets nowhere.'},
+   red:{q:'Why can an attacker in the car park attack the Wi-Fi but not the Fast Ethernet cabling?',o:['Radio signals travel past the walls; 802.11g reaches about 140 m outdoors','Fast Ethernet is faster, so attacks can\'t keep up','Wi-Fi runs over fibre-optic cable'],a:0,e:'Wireless is a broadcast medium. Wired networks need physical access to a cable or port.'},
+   blue:{q:'Which setting best resists an attacker guessing the Wi-Fi password offline?',o:['WEP','WPA2 with "foundry123"','WPA3','Open network with a hidden name'],a:2,e:'WPA3 uses SAE, which stops offline dictionary attacks. WEP is broken, short passphrases fall to wordlists, and hidden names are easy to find.'}},
+  {id:'port',t:'Rogue wall port',task:'Task 3',target:'Switch port security',story:'A "visitor" plugs a laptop into a spare network socket in the events hall.',
+   vuln:L=>L.port==='off', fix:{port:'on'},
+   why:{hit:'A live wall socket connects straight into the switch. Wired security depends on controlling physical access.',miss:'Port security disables unused sockets and rejects unknown devices, so the laptop gets no link.'},
+   red:{q:'What does an attacker need to get onto a wired Fast Ethernet network?',o:['Physical access to a port or cable','To be within 140 m of the building','The Wi-Fi password'],a:0,e:'Wired networks are only reachable through a physical connection, which is why their security is mostly about physical access.'},
+   blue:{q:'Which control stops an unknown laptop using a spare wall socket?',o:['Switch port security (disable unused ports, limit known devices)','Changing the Wi-Fi channel','Switching to WEP'],a:0,e:'Port security works at the switch. Wi-Fi settings have no effect on a wired port.'}},
+  {id:'guest',t:'Curious guest',task:'Tasks 1 and 3',target:'Guest network',story:'A café guest on the Wi-Fi scans the network and finds the till and the NAS.',
+   vuln:L=>L.guest==='flat', fix:{guest:'sep'},
+   why:{hit:'On one flat network, every device can see every other. The guest\'s laptop can send requests to the till and the NAS.',miss:'A separate guest network keeps guests\' devices away from staff systems, so the scan finds nothing.'},
+   red:{q:'When the guest\'s laptop sends requests to the NAS file store, what role is the laptop playing?',o:['Client','Server','Switch'],a:0,e:'The device that starts the request is the client. The NAS answers, so it is the server.'},
+   blue:{q:'What is the best way to keep café guests away from the till and NAS?',o:['A separate guest network (its own SSID or VLAN)','Turn up the access point\'s power','Connect the till by Bluetooth'],a:0,e:'Segmenting the network means guest devices can\'t reach staff devices even though they share the building.'}},
+  {id:'micro',t:'Lunchtime microwave',task:'Tasks 3 and 4',target:'Café till and AP channel',story:'The café\'s new microwave runs non-stop from 12 until 2. Card payments on the till keep failing.',
+   vuln:L=>L.ch!=='1' && L.till==='wifi', fix:{till:'wired'}, shows:['till','ch'],
+   why:{hit:'Microwave ovens leak energy around 2.45 GHz, in the upper part of the 2.4 GHz band, so Wi-Fi on channels 6 to 11 near the oven collapses, taking the Wi-Fi till with it.',miss:'A cabled till ignores radio interference, and an AP on channel 1 sits furthest from the microwave\'s energy. Either one keeps payments working.'},
+   red:{q:'Which frequency band does a microwave oven interfere with?',o:['2.4 GHz, used by 802.11g and Bluetooth','13.56 MHz, used by NFC','800 MHz, used by LTE'],a:0,e:'Microwave ovens operate at about 2.45 GHz, inside the unlicensed 2.4 GHz ISM band.'},
+   blue:{q:'Which three 2.4 GHz channels don\'t overlap each other?',o:['1, 6 and 11','1, 2 and 3','4, 5 and 6'],a:0,e:'Each 802.11g channel is about 20 MHz wide while channels are 5 MHz apart, so only channels five apart (1, 6, 11) avoid overlapping.'}},
+  {id:'crowd',t:'Flash crowd',task:'Task 3',target:'Events hall coverage',story:'60 open-day visitors pack the events hall and all try to post videos at once.',
+   vuln:L=>L.hall==='none', fix:{hall:'ap'},
+   why:{hit:'With no access point in the hall, 60 phones fight over a distant AP through walls. 802.11g airtime is shared, so everyone slows to a crawl.',miss:'A dedicated access point in the hall gives the crowd its own airtime.'},
+   red:{q:'802.11g is advertised at 54 Mbps. What do users really get?',o:['About 20–25 Mbps in total, shared by everyone on that access point','54 Mbps each','100 Mbps full duplex'],a:0,e:'Protocol overhead and half-duplex radio cut real throughput to about half, and that is shared between all users.'},
+   blue:{q:'What best helps 60 phones in the events hall?',o:['Add an access point in the hall on a non-overlapping channel','Run a Fast Ethernet cable to each phone','Switch the phones to NFC'],a:0,e:'Phones have no Ethernet port and NFC only works at a few centimetres. More access points on separate channels add capacity.'}},
+  {id:'fibre',t:'Digger cuts the fibre',task:'Task 4',target:'Backup internet',story:'Roadworks slice through the hub\'s fibre line. Repairs will take two days and the café can\'t take card payments.',
+   vuln:L=>L.backup==='none', fix:{backup:'lte'},
+   why:{hit:'Every wired and Wi-Fi device in the hub depends on the one fibre line. With no other path out, the till goes offline.',miss:'The 4G (LTE) router takes over through the mobile network, so payments keep working.'},
+   red:{q:'Which of these does NOT depend on the hub\'s own fibre line?',o:['LTE (4G) through a mobile operator','Wi-Fi 802.11g','Fast Ethernet'],a:0,e:'Wi-Fi and Ethernet only connect devices inside the building. LTE reaches the internet through the operator\'s masts.'},
+   blue:{q:'What is LTE\'s typical range from a mast?',o:['About 1–5 km in towns, up to about 30 km rurally','Under 10 cm','About 10 m'],a:0,e:'LTE is a wide-area technology. Under 10 cm is NFC and about 10 m is Bluetooth.'}},
+  {id:'rush',t:'Booking rush',task:'Task 2',target:'Booking website host',story:'A free-desk promotion goes viral. Hundreds of people try to book at once.',
+   vuln:L=>L.host==='phone', fix:{host:'cloud'},
+   why:{hit:'A phone makes a poor public server: limited upload speed, battery and heat, apps paused in the background, and carrier-grade NAT hiding it from the internet.',miss:'A hosted server is built to be always on, at a fixed address, and to serve many clients at once.'},
+   red:{q:'Why can\'t people on the internet reach a phone on mobile data?',o:['Mobile networks use carrier-grade NAT and changing public addresses','Phones can\'t run web pages','LTE doesn\'t use IP addresses'],a:0,e:'Many customers share one public address behind the operator\'s NAT, so incoming connections can\'t find the phone.'},
+   blue:{q:'In everyday use, what is a mobile phone?',o:['Generally a client: its apps request data from servers','Generally a server, because it stores photos','A network switch'],a:0,e:'Storing data doesn\'t make a device a server. Answering other devices\' requests does.'}},
+  {id:'gate',t:'Gate camera goes dark',task:'Task 3',target:'Car-park gate camera',story:'At night the car-park gate camera keeps dropping out just as a van pulls in.',
+   vuln:L=>L.gate==='eth', fix:{gate:'wifi'},
+   why:{hit:'The cable route is 112 m. Fast Ethernet is only specified to 100 m, so the signal degrades and the link fails.',miss:'An outdoor access point covers the gate by line of sight. 802.11g reaches about 140 m outdoors.'},
+   red:{q:'What is the maximum length of a Fast Ethernet (100BASE-TX) cable run?',o:['100 m','38 m','1 km'],a:0,e:'Twisted-pair Ethernet is limited to 100 m between devices. Longer runs need a switch in between or another medium.'},
+   blue:{q:'What is 802.11g\'s approximate outdoor line-of-sight range?',o:['About 140 m','About 10 cm','About 50 km'],a:0,e:'Indoors walls cut it to about 38 m; outdoors with line of sight it reaches about 140 m.'}},
+  {id:'door',t:'Door relay',task:'Task 4',target:'Member door entry',story:'An intruder waits in the car park and relays a member\'s phone signal to the front door.',
+   vuln:L=>L.door==='bt', fix:{door:'nfc'},
+   why:{hit:'Bluetooth reaches about 10 m (Class 2) and up to 100 m (Class 1), so a proximity unlock can be triggered or relayed from outside.',miss:'NFC only works at a few centimetres and needs a deliberate tap, so there is nothing to relay from the car park.'},
+   red:{q:'What is the typical range of a Class 2 Bluetooth device?',o:['About 10 m','About 4 cm','About 50 km'],a:0,e:'Class 2 radios reach about 10 m; Class 1 up to about 100 m.'},
+   blue:{q:'Why is NFC a good choice for door entry?',o:['It works only within a few centimetres, needs a deliberate tap and connects in under 0.1 s','It has the longest range of any wireless technology','It has the highest data rate'],a:0,e:'NFC\'s tiny range is the security feature. Its data rate (up to 424 kbps) is low but door entry needs very little.'}},
+  {id:'twin',t:'Evil twin hotspot',task:'Tasks 2 and 3',target:'Wi-Fi security',story:'Someone sets up a fake "FoundryHub-Free" hotspot next to the café. Guests join the stronger signal.',
+   vuln:L=>['open','wep'].includes(L.sec), fix:{sec:'wpa3'},
+   why:{hit:'Guests used to an open or weakly protected network join any hotspot with the right name. The fake one then sits between them and the internet.',miss:'With WPA2 or WPA3, devices expect the hub\'s password and security type, so the open fake stands out and devices don\'t join automatically.'},
+   red:{q:'A guest watches YouTube through the fake hotspot. Where is the video actually served from?',o:['YouTube\'s servers: Google data centres and caching servers near viewers','The guest\'s own phone','The café till'],a:0,e:'YouTube is a server-side service. The app on the phone is the client, whichever hotspot it uses.'},
+   blue:{q:'Which Wi-Fi encryption is broken and must never be used?',o:['WEP','WPA3','WPA2 with a long passphrase'],a:0,e:'WEP has been crackable in minutes since the mid-2000s.'}}
+];
+function outcome(armed,vuln,blueOk){
+  if(!armed) return {k:'fizzle',t:'Fizzled',att:0,def:1};
+  if(!vuln) return {k:'blocked',t:'Blocked',att:0,def:3};
+  if(blueOk) return {k:'mitigated',t:'Contained',att:1,def:1};
+  return {k:'breach',t:'Breach',att:3,def:0};
+}
+function hash(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function order(n,seed){const a=[...Array(n).keys()];let s=hash(seed);for(let i=n-1;i>0;i--){s=(Math.imul(s,1664525)+1013904223)>>>0;const j=s%(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
+return {BUDGET,DECS,DEFAULT,cost,label,ATTACKS,outcome,order};
+})();
+if(typeof module!=='undefined') module.exports=RB;
+
+</script>
+<script id="expl">
+var EXPL={
+dec:{
+ sec:{
+  open:{what:'Like leaving the café door unlocked with a sign saying "come in". Anyone in range joins, and nothing sent over the air is encrypted.',trade:'Free and easy for guests, but anyone in the car park can join and read unencrypted traffic.',fact:'802.11g reaches about 140 m outdoors, so "in range" includes the street and the car park.'},
+  wep:{what:'WEP was the first Wi-Fi encryption, from 1999. It looks like a lock but the design is broken.',trade:'Feels secure and costs nothing, but gives almost no real protection.',fact:'In 2007 researchers showed a WEP key could be recovered in under a minute from captured traffic. The IEEE deprecated WEP in 2004.'},
+  wpa2w:{what:'WPA2 is a strong lock, but "foundry123" is a weak key. An attacker records one login handshake, then guesses passwords offline at home.',trade:'Encrypts traffic for 1 credit, but common passwords appear in every attacker\'s wordlist.',fact:'Offline guessing on a single gaming graphics card can try hundreds of thousands of WPA2 passwords per second.'},
+  wpa2s:{what:'The same WPA2 lock with a long random passphrase. Guessing it offline would take far longer than anyone has.',trade:'Strong for 2 credits, but every guest needs the passphrase, and it must be changed if it leaks.',fact:'Length beats complexity: every extra random word from a 7,776-word list multiplies the guesses needed by 7,776.'},
+  wpa3:{what:'WPA3 (2018) uses a handshake called SAE. Every password guess has to be made live against the access point, so offline guessing stops working.',trade:'The strongest option for 2 credits. Some very old devices can\'t join WPA3 networks.',fact:'WPA3 support has been required for new Wi-Fi CERTIFIED devices since 2020.'}
+ },
+ guest:{
+  flat:{what:'One network for everything. Guests\' phones sit right next to the till and the NAS, like letting customers wander behind the counter.',trade:'Free and simple, but a guest\'s laptop can see and probe staff devices.',fact:'A flat network is the default on most home routers, which is why small businesses often end up with one.'},
+  sep:{what:'Guests get their own network (a separate SSID or VLAN). They reach the internet but can\'t see the till, NAS or printer.',trade:'Costs 2 credits and needs managed equipment, but keeps guests and staff systems apart.',fact:'Card-payment security standards (PCI DSS) expect payment systems to be segmented from networks the public can use.'}
+ },
+ port:{
+  off:{what:'Every wall socket is live. Anyone who plugs a cable in is on the network, with no password.',trade:'Free and convenient for staff, but wired security depends entirely on who can get to a socket.',fact:'Many real breaches begin with physical access: a spare socket in a meeting room or a "lost" USB stick.'},
+  on:{what:'The switch turns off unused sockets or only accepts known devices. A stranger\'s laptop gets no link.',trade:'Costs 1 credit and a little admin when staff add new devices.',fact:'Universities often go further with 802.1X, where a wall socket asks for a login before it will work.'}
+ },
+ till:{
+  wifi:{what:'The till joins the Wi-Fi. No cable to install, but it shares 2.4 GHz airtime with guests and suffers from interference.',trade:'Free, but payments can drop when the radio is busy or jammed.',fact:'Card payments need only a few kilobits per second. What matters is that the link never drops mid-transaction.'},
+  wired:{what:'A Fast Ethernet cable to the switch: 100 Mbps just for the till, full duplex, with no radio to interfere with.',trade:'Costs 1 credit for cabling, and the till can\'t be moved around.',fact:'Shops wire their tills for the same reason hospitals wire critical equipment: reliability matters more than convenience.'}
+ },
+ ch:{
+  '6':{what:'The factory default, in the middle of the 2.4 GHz band (2.437 GHz), so neighbours\' access points probably use it too.',trade:'Free, but close to the microwave\'s 2.45 GHz energy and likely to be crowded.',fact:'Channel planning is free. It is one of the cheapest fixes in networking.'},
+  '11':{what:'Channel 11 (2.462 GHz) is near the top of the 2.4 GHz band.',trade:'Free, but still close to the microwave oven\'s 2.45 GHz energy.',fact:'In the UK, 2.4 GHz Wi-Fi has 13 channels, but each is about 20 MHz wide and they sit only 5 MHz apart.'},
+  '1':{what:'Channel 1 (2.412 GHz) is at the bottom of the band, the furthest of the three from the microwave.',trade:'Free. The only cost is planning so that neighbouring access points use 6 and 11.',fact:'Only channels 1, 6 and 11 don\'t overlap each other in a standard plan.'}
+ },
+ hall:{
+  none:{what:'The hall relies on access points elsewhere, through walls. Each wall costs range, and every phone shares one distant AP\'s airtime.',trade:'Saves 2 credits, but a crowd in the hall will crawl.',fact:'802.11g\'s 54 Mbps is shared and half duplex: about 20–25 Mbps in practice for everyone on that AP.'},
+  ap:{what:'A dedicated access point in the hall gives the crowd its own airtime, on its own channel.',trade:'Costs 2 credits for coverage you only fully need on event days.',fact:'Stadiums and conferences use many small access points on planned channels, not a few powerful ones.'}
+ },
+ host:{
+  phone:{what:'Ada\'s old phone runs the booking site. It can be a server, but it was built to be a client.',trade:'Free, but battery, heat, background limits, slow upload and carrier-grade NAT all work against it.',fact:'"Server" is a role, not a size of box. A phone can serve a few devices nearby; it can\'t serve the public reliably.'},
+  cloud:{what:'A hosted server: always on, at a fixed address, with backups, built to answer many clients at once.',trade:'Costs 1 credit (a monthly fee in real life) but works 24/7.',fact:'A small hosted web server costs a few pounds a month, far less than a lost day of bookings.'}
+ },
+ backup:{
+  none:{what:'All internet traffic leaves through one fibre line. If it breaks, everything goes offline, including card payments.',trade:'Saves 2 credits, but leaves a single point of failure.',fact:'Engineers call this a single point of failure: one break takes the whole service down.'},
+  lte:{what:'A 4G (LTE) router gives an independent path through the mobile network if the fibre goes down.',trade:'Costs 2 credits plus a data plan, but keeps payments and essentials running.',fact:'LTE Cat 5 is specified at up to 300 Mbps down. Real speeds are lower, but card payments need only a tiny fraction of that.'}
+ },
+ gate:{
+  eth:{what:'Run a cable 112 m along the drive. It\'s cheap, but Fast Ethernet is only specified to 100 m per run.',trade:'Costs 1 credit, but beyond 100 m the signal weakens and the link becomes unreliable.',fact:'The 100 m rule is 90 m of fixed cable plus 10 m of patch leads. Longer runs need a switch in between, or fibre.'},
+  wifi:{what:'An outdoor access point with a clear line of sight to the gate. 802.11g reaches about 140 m outdoors.',trade:'Costs 2 credits, and the camera needs its own power supply.',fact:'For longer distances, sites use point-to-point wireless bridges that link two buildings kilometres apart.'}
+ },
+ door:{
+  bt:{what:'The door unlocks when a member\'s phone is nearby. It\'s convenient, but Bluetooth reaches about 10 m (Class 2) and up to 100 m (Class 1).',trade:'Free, but the signal can be picked up and relayed from outside.',fact:'Car thieves use relay attacks on keyless cars the same way: one device near the key, one near the car.'},
+  nfc:{what:'Members tap a phone or card within about 4 cm. The tiny range proves the person meant to open the door.',trade:'Costs 1 credit, and members must tap rather than just walk up.',fact:'NFC is the same 13.56 MHz technology as contactless bank cards and phone wallets.'}
+ }
+},
+q:{
+ war:{fact:'War-driving takes its name from "war-dialling" in the 1983 film WarGames, where a teenager dials every number to find computers.',
+  red:['Correct. Radio is a broadcast medium: walls weaken it but don\'t stop it.','Speed has nothing to do with it. The attacker simply can\'t reach a cable without getting inside.','Wi-Fi is radio between a device and the access point. The fibre is the building\'s internet line.'],
+  blue:['WEP has been broken since the mid-2000s; free tools crack it in minutes.','The lock is fine but the key is guessable: "foundry123" is in common password lists.','Correct. SAE forces every guess to be made live against the access point.','Hiding the name only removes it from the network list. Any scanner still sees it, and the traffic is still unencrypted.']},
+ port:{fact:'Penetration testers often check meeting rooms and reception areas first for live network sockets.',
+  red:['Correct. Wired networks have no "range": you have to plug in.','140 m is Wi-Fi\'s outdoor range. It doesn\'t apply to cables.','The Wi-Fi password protects radio access, not the switch\'s wall sockets.'],
+  blue:['Correct. Port security works at the switch, where the cable plugs in.','Channels only affect Wi-Fi interference.','WEP is a (broken) Wi-Fi setting and has no effect on wired ports.']},
+ guest:{fact:'Segmenting networks is one of the first things auditors check after a card-data breach.',
+  red:['Correct. The laptop starts the conversation, so it is the client.','The NAS is the server here: it waits for requests and answers them.','A switch forwards traffic between devices. A laptop doesn\'t do that job.'],
+  blue:['Correct. Guests get internet access but can\'t see staff devices.','More power means more range, so more people can reach the network, not fewer.','Bluetooth is a short-range personal link. It doesn\'t separate guests from staff.']},
+ micro:{fact:'Microwave ovens and Wi-Fi share 2.4 GHz because it is an unlicensed ISM band: anyone can use it without a licence, which is exactly why it is so crowded.',
+  red:['Correct. Ovens run at about 2.45 GHz, inside the 2.4 GHz band.','13.56 MHz is NFC, far below microwave frequencies.','800 MHz is a licensed LTE band, a long way from 2.45 GHz.'],
+  blue:['Correct. They are five channels apart, so their 20 MHz widths don\'t overlap.','Neighbouring channels overlap almost completely.','Channels 4, 5 and 6 overlap each other heavily.']},
+ crowd:{fact:'Wi-Fi radios take turns to transmit. One slow, distant phone uses more airtime and slows everyone else on that access point.',
+  red:['Correct. Overhead and half-duplex radio roughly halve it, and everyone on the access point shares what is left.','54 Mbps is the headline rate for the whole access point, not for each user.','100 Mbps full duplex is Fast Ethernet, not Wi-Fi.'],
+  blue:['Correct. More access points on separate channels add capacity.','Phones have no Ethernet port, and cables remove mobility.','NFC works at about 4 cm and carries up to 424 kbps: no use for internet access.']},
+ fibre:{fact:'Accidental damage during roadworks is a common cause of local broadband outages.',
+  red:['Correct. LTE reaches the internet through the operator\'s masts, not the hub\'s line.','Wi-Fi only links devices to the hub\'s own router, which uses the fibre.','Ethernet is the hub\'s internal network. Its traffic still leaves through the fibre.'],
+  blue:['Correct. LTE is a wide-area technology.','Under 10 cm is NFC.','About 10 m is Bluetooth.']},
+ rush:{fact:'Behind carrier-grade NAT, many mobile customers can share a single public IPv4 address.',
+  red:['Correct. Incoming connections can\'t find one phone among the customers sharing that address.','Phones can run small web servers; the phone lab showed that.','LTE is all-IP. Even phone calls run over IP (VoLTE).'],
+  blue:['Correct. A phone mostly asks for things: it is a client.','Storing photos isn\'t serving them. A server answers requests from other devices.','A switch forwards traffic between wired devices. A phone isn\'t one.']},
+ gate:{fact:'Power over Ethernet (PoE) can power a camera through the data cable, but only within the same 100 m limit.',
+  red:['Correct. Twisted-pair Ethernet is specified to 100 m per run.','38 m is Wi-Fi\'s indoor range.','1 km is far beyond copper Ethernet. It would need fibre.'],
+  blue:['Correct, with a clear line of sight.','Under 10 cm is NFC.','50 km is WiMAX line-of-sight territory.']},
+ door:{fact:'Some car makers added motion sensors to key fobs so a fob lying still in a house stops responding to relay attacks.',
+  red:['Correct. Class 2 Bluetooth reaches about 10 m; Class 1 up to about 100 m.','4 cm is NFC.','50 km is WiMAX.'],
+  blue:['Correct. The tiny range is the security feature.','NFC has the shortest range of the five technologies.','NFC is the slowest of the five, at up to 424 kbps.']},
+ twin:{fact:'Devices auto-join networks with familiar names, which is why fake hotspots named after real cafés and airports work.',
+  red:['Correct. YouTube is a server-side service, whichever hotspot you use.','The phone is the client: it requests the video and plays it.','The till has nothing to do with streaming video.'],
+  blue:['Correct. WEP must never be used.','WPA3 is the strongest option available today.','WPA2 with a long passphrase is still sound.']}
+}
+};
+</script>
+<script id="codec">
+var CODEC=(function(R){
+"use strict";
+const A32='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+function hash(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function chk(s){const h=hash('rbl|'+s);return A32[h%32]+A32[Math.floor(h/32)%32];}
+function toB32(n,len){let s='';for(let i=0;i<len;i++){s=A32[n%32]+s;n=Math.floor(n/32);}return s;}
+function fromB32(s){let n=0;for(const c of s){const v=A32.indexOf(c);if(v<0)return NaN;n=n*32+v;}return n;}
+function clean(s){return String(s).toUpperCase().replace(/O/g,'0').replace(/[IL]/g,'1').replace(/[^0-9A-Z]/g,'');}
+const RADIX=[2].concat(R.DECS.map(d=>d.o.length)).concat(R.ATTACKS.map(a=>a.blue.o.length));
+function encodeDefence(side,loadout,runbook){
+  const digits=[side].concat(R.DECS.map(d=>d.o.findIndex(o=>o[0]===loadout[d.k]))).concat(R.ATTACKS.map(a=>runbook[a.id]));
+  let n=0; for(let i=0;i<digits.length;i++){ n=n*RADIX[i]+digits[i]; }
+  const p=toB32(n,7); const full=p+chk(p);
+  return full.slice(0,3)+'-'+full.slice(3,6)+'-'+full.slice(6);
+}
+function decodeDefence(code){
+  const c=clean(code); if(c.length!==9) return {err:'A defence code has 9 characters, like 4KD-7QX-2MP.'};
+  const p=c.slice(0,7); if(chk(p)!==c.slice(7)) return {err:'That code doesn\'t check out. Ask the other team to read it again slowly.'};
+  let n=fromB32(p); const digits=[];
+  for(let i=RADIX.length-1;i>=0;i--){ digits[i]=n%RADIX[i]; n=Math.floor(n/RADIX[i]); }
+  if(n!==0) return {err:'That code doesn\'t check out.'};
+  const side=digits[0]; const loadout={}; const runbook={};
+  R.DECS.forEach((d,i)=>{loadout[d.k]=d.o[digits[1+i]][0];});
+  R.ATTACKS.forEach((a,i)=>{runbook[a.id]=digits[1+R.DECS.length+i];});
+  return {side,loadout,runbook};
+}
+// outcome digits: 0 not played, 1 fizzle, 2 blocked, 3 contained, 4 breach
+const OUT=['none','fizzle','blocked','mitigated','breach'];
+function encodeResult(side,outcomes){
+  let n=side; R.ATTACKS.forEach(a=>{ n=n*5+Math.max(0,OUT.indexOf(outcomes[a.id]||'none')); });
+  const p=toB32(n,5); const full=p+chk(p);
+  return full.slice(0,4)+'-'+full.slice(4);
+}
+function decodeResult(code){
+  const c=clean(code); if(c.length!==7) return {err:'A result code has 7 characters, like 3HQ9-K2T.'};
+  const p=c.slice(0,5); if(chk(p)!==c.slice(5)) return {err:'That code doesn\'t check out. Ask the other team to read it again.'};
+  let n=fromB32(p); const outcomes={};
+  for(let i=R.ATTACKS.length-1;i>=0;i--){ outcomes[R.ATTACKS[i].id]=OUT[n%5]; n=Math.floor(n/5); }
+  if(n>1) return {err:'That code doesn\'t check out.'};
+  Object.keys(outcomes).forEach(k=>{ if(outcomes[k]==='none') delete outcomes[k]; });
+  return {side:n,outcomes};
+}
+const PTS={fizzle:[0,1],blocked:[0,3],mitigated:[1,1],breach:[3,0]};
+function tally(outcomes){ let att=0,def=0; Object.values(outcomes).forEach(o=>{att+=PTS[o][0];def+=PTS[o][1];}); return {att,def}; }
+return {encodeDefence,decodeDefence,encodeResult,decodeResult,tally,PTS,OUT,clean};
+})(RB);
+if(typeof module!=='undefined') module.exports=CODEC;
+</script>
+
+<script>
+(function(){
+"use strict";
+const R=RB, K=CODEC;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LETTERS='ABCD';
+const COL=['var(--red)','var(--blue)'];
+const SIDE=['Red','Blue'];
+const OUTT={fizzle:'Fizzled',blocked:'Blocked',mitigated:'Contained',breach:'Breach'};
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2600);}
+
+function blank(){return {view:'join',side:null,name:'',perTeam:5,loadout:Object.assign({},R.DEFAULT),runbook:{},myCode:'',opp:null,outcomes:{},round:null,hints:2,oppResult:null,played:[]};}
+let G=blank();
+const LS='foundry-hub-redblue-live-v1';
+function save(){try{localStorage.setItem(LS,JSON.stringify(G));}catch(e){}}
+try{const p=JSON.parse(localStorage.getItem(LS)||'null'); if(p&&p.view) G=Object.assign(blank(),p);}catch(e){}
+
+const PH=[['build','Build'],['swap','Swap codes'],['attack','Attack'],['results','Results']];
+function phaseOf(v){return v==='pick'||v==='round'?'attack':v;}
+function top(){
+  const s=G.side===null?0:G.side;
+  document.documentElement.style.setProperty('--side',G.side===null?'var(--ink)':COL[s]);
+  $('#meName').textContent=G.side===null?'Not joined':(G.name||SIDE[s]+' team');
+  $('#meRole').textContent=G.side===null?'Choose your team':SIDE[s]+' team · '+(phaseOf(G.view)==='attack'?'attacking':phaseOf(G.view)==='build'?'building':phaseOf(G.view)==='swap'?'swapping codes':'results');
+  const t=K.tally(G.outcomes);
+  $('#meScore').textContent=G.side===null||G.view==='join'||G.view==='build'||G.view==='swap'?'':t.att;
+  const cur=PH.findIndex(p=>p[0]===phaseOf(G.view));
+  $('#phases').innerHTML=PH.map((p,i)=>'<span class="'+(i===cur?'on':i<cur?'done':'')+'">'+(i+1)+'. '+p[1]+'</span>').join('');
+}
+function show(v){G.view=v;document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.dataset.v===v));top();save();window.scrollTo({top:0});}
+
+/* ---------- Join ---------- */
+function renderJoin(){
+  document.querySelectorAll('[data-side]').forEach(b=>b.setAttribute('aria-pressed',String(G.side)===b.dataset.side));
+  $('#teamName').value=G.name; $('#perTeam').value=String(G.perTeam);
+}
+$('#joinBtn').addEventListener('click',()=>{
+  if(G.side===null){$('#joinMsg').textContent='Choose Red or Blue first.';return;}
+  G.name=$('#teamName').value.trim(); G.perTeam=Number($('#perTeam').value);
+  renderBuild(); show('build');
+});
+
+/* ---------- Build ---------- */
+function related(k){ return R.ATTACKS.filter(a=>(a.shows||[Object.keys(a.fix)[0]]).includes(k)); }
+function whyHTML(k,v){
+  const e=EXPL.dec[k]&&EXPL.dec[k][v]; if(!e) return '';
+  const fx=related(k).map(a=>{const open=a.vuln(G.loadout);return '<span class="fx '+(open?'bad':'ok')+'">'+(open?'Open to: ':'Blocks: ')+esc(a.t)+'</span>';}).join('');
+  return '<div class="why"><span class="h">Your choice: '+esc(R.label(k,v))+'</span><p>'+esc(e.what)+'</p><p><b>Trade-off:</b> '+esc(e.trade)+'</p><div class="effects">'+fx+'</div><div class="dyk"><b>Did you know?</b> '+esc(e.fact)+'</div></div>';
+}
+function renderBuild(){
+  $('#decs').innerHTML=R.DECS.map(d=>'<div class="dec"><h4>'+esc(d.t)+'</h4><p>'+esc(d.d)+'</p><div class="opts" role="group" aria-label="'+esc(d.t)+'">'+d.o.map(o=>'<button type="button" class="opt" data-dk="'+d.k+'" data-dv="'+o[0]+'" aria-pressed="'+(G.loadout[d.k]===o[0])+'"><span>'+esc(o[1])+'</span><span class="cost">'+(o[2]?o[2]+' credit'+(o[2]>1?'s':''):'free')+'</span></button>').join('')+'</div>'+whyHTML(d.k,G.loadout[d.k])+'</div>').join('');
+  $('#runbook').innerHTML=R.ATTACKS.map(a=>{const ord=R.order(a.blue.o.length,a.id+'b');return '<div class="rb"><span class="th">Threat: '+esc(a.t)+' · '+esc(a.task)+'</span><p class="q">'+esc(a.blue.q)+'</p><div class="ans">'+ord.map((oi,pos)=>'<button type="button" class="an" data-rb="'+a.id+'" data-oi="'+oi+'" aria-pressed="'+(G.runbook[a.id]===oi)+'"><span class="L">'+LETTERS[pos]+'</span><span>'+esc(a.blue.o[oi])+'</span></button>').join('')+'</div></div>';}).join('');
+  renderCredits();
+}
+function renderCredits(){
+  const c=R.cost(G.loadout);
+  $('#credTxt').textContent=c+' / '+R.BUDGET;
+  $('#credDots').innerHTML=[...Array(Math.max(R.BUDGET,c))].map((_,i)=>'<i class="'+(i<c?(i>=R.BUDGET?'over':'used'):'')+'"></i>').join('');
+  const n=R.ATTACKS.filter(a=>G.runbook[a.id]!==undefined).length;
+  $('#rbCount').textContent='Runbook: '+n+' of 10 answered';
+  const open=R.ATTACKS.filter(a=>a.vuln(G.loadout));
+  $('#radar').innerHTML='<span class="lbl">Threat radar · '+open.length+' of 10 attacks would get through</span>'+R.ATTACKS.map(a=>'<span class="r '+(a.vuln(G.loadout)?'bad':'ok')+'">'+esc(a.t)+'</span>').join('');
+}
+$('#makeCode').addEventListener('click',()=>{
+  const c=R.cost(G.loadout);
+  if(c>R.BUDGET){$('#buildMsg').textContent='You are '+(c-R.BUDGET)+' credit'+(c-R.BUDGET>1?'s':'')+' over budget.';return;}
+  const miss=R.ATTACKS.filter(a=>G.runbook[a.id]===undefined);
+  if(miss.length){$('#buildMsg').textContent='Answer every runbook question first ('+miss.length+' left).';return;}
+  $('#buildMsg').textContent='';
+  G.myCode=K.encodeDefence(G.side,G.loadout,G.runbook);
+  renderSwap(); show('swap');
+});
+
+/* ---------- Swap ---------- */
+function renderSwap(){ $('#myCode').textContent=G.myCode; $('#oppCode').value=''; $('#oppMsg').textContent=''; }
+$('#oppBtn').addEventListener('click',loadOpp);
+$('#oppCode').addEventListener('keydown',e=>{if(e.key==='Enter')loadOpp();});
+function loadOpp(){
+  const d=K.decodeDefence($('#oppCode').value);
+  const m=$('#oppMsg');
+  if(d.err){m.className='msg bad';m.textContent=d.err;return;}
+  if(d.side===G.side){m.className='msg bad';m.textContent='That is a '+SIDE[d.side]+' team code. You need the other team\'s code.';return;}
+  G.opp=d; G.outcomes={}; G.played=[]; renderPick(); show('pick'); toast('Their network is loaded. Pick your first attack.');
+}
+let backArmed=false;
+$('#backBuild').addEventListener('click',()=>{ if(!backArmed){backArmed=true;$('#backBuild').textContent='Click again: your code will change and the other team must re-enter it';setTimeout(()=>{backArmed=false;$('#backBuild').textContent='Go back and change our build';},4000);return;} backArmed=false; $('#backBuild').textContent='Go back and change our build'; renderBuild(); show('build'); });
+
+/* ---------- Pick ---------- */
+function renderPick(){
+  const n=Object.keys(G.outcomes).length;
+  $('#pickEye').textContent='Phase 3 · attack '+Math.min(n+1,G.perTeam)+' of '+G.perTeam+' · lifelines left: '+G.hints;
+  $('#pickTitle').textContent='Choose your attack';
+  $('#loTitle').textContent=SIDE[G.opp.side]+' team\'s network';
+  $('#loadout').innerHTML=R.DECS.map(d=>'<div class="lo" style="border-left-color:'+COL[G.opp.side]+'"><b>'+esc(d.t)+'</b>'+esc(R.label(d.k,G.opp.loadout[d.k]))+'</div>').join('');
+  $('#hand').innerHTML=R.ATTACKS.map(a=>{const u=!!G.outcomes[a.id];return '<button type="button" class="acard'+(u?' used':'')+'" data-atk="'+a.id+'"'+(u?' disabled aria-disabled="true"':'')+'><span class="k">'+esc(a.task)+' · targets '+esc(a.target.toLowerCase())+'</span><h4>'+esc(a.t)+'</h4><p>'+esc(a.story)+'</p>'+(u?'<span class="pill '+({breach:'bad',mitigated:'warn',blocked:'ok',fizzle:'ok'})[G.outcomes[a.id]]+'">'+OUTT[G.outcomes[a.id]]+'</span>':'')+'</button>';}).join('');
+  const items=Object.keys(G.outcomes);
+  $('#log').innerHTML=items.length?items.map((id,i)=>{const a=R.ATTACKS.find(x=>x.id===id);const o=G.outcomes[id];const p=K.PTS[o];return '<div class="lg"><span class="r">#'+(i+1)+'</span><span><b>'+esc(a.t)+'</b></span><span class="pill '+({breach:'bad',mitigated:'warn',blocked:'ok',fizzle:'ok'})[o]+'">'+OUTT[o]+' · you +'+p[0]+', them +'+p[1]+'</span></div>';}).join(''):'<p class="muted" style="font-size:.9rem">No attacks yet.</p>';
+}
+
+/* ---------- Round ---------- */
+function inPlace(a,L){ return (a.shows||[Object.keys(a.fix)[0]]).map(k=>R.label(k,L[k])).join(' + '); }
+function beginRound(id){ G.round={id,stage:'red',ans:null,elim:[]}; renderRound(); show('round'); }
+function renderRound(){
+  const r=G.round; const a=R.ATTACKS.find(x=>x.id===r.id); const L=G.opp.loadout;
+  $('#attackBox').innerHTML='<span class="mono" style="font-size:.74rem;letter-spacing:.1em;text-transform:uppercase;color:var(--red)">Your attack</span><h3>'+esc(a.t)+'</h3><p>'+esc(a.story)+'</p><span class="tgt">Targets: '+esc(a.target)+' · '+esc(a.task)+'</span><span class="tgt">Their defence: <b>'+esc(inPlace(a,L))+'</b></span>';
+  const M=$('#roundMain');
+  if(r.stage==='red'){
+    const ord=R.order(a.red.o.length,a.id+'r');
+    M.innerHTML='<div class="qbox"><div class="row" style="justify-content:space-between"><span class="who">Intel question · answer correctly to launch</span><button class="btn ghost small" type="button" id="hintBtn"'+(G.hints<1?' disabled':'')+'>Remove a wrong answer ('+G.hints+' left)</button></div><p class="q">'+esc(a.red.q)+'</p><div class="ans">'+ord.map((oi,pos)=>'<button type="button" class="an'+(r.elim.includes(oi)?' gone':'')+'" data-ans="'+oi+'"'+(r.elim.includes(oi)?' disabled':'')+'><span class="L">'+LETTERS[pos]+'</span><span>'+esc(a.red.o[oi])+'</span></button>').join('')+'</div></div>';
+    return;
+  }
+  const o=G.outcomes[a.id]; const p=K.PTS[o]; const vuln=a.vuln(L); const rbOk=G.opp.runbook[a.id]===a.blue.a;
+  const ordR=R.order(a.red.o.length,a.id+'r');
+  M.innerHTML='<div class="verdict '+o+'"><span class="mono" style="font-size:.78rem;letter-spacing:.08em;text-transform:uppercase">You +'+p[0]+' · '+SIDE[G.opp.side]+' team +'+p[1]+'</span><span class="vt">'+OUTT[o]+'</span><p>'+({
+      fizzle:'Your intel answer was wrong, so the attack never launched. '+(vuln?'Their network was exposed, so a correct answer would have landed it.':'Their network was protected anyway.'),
+      blocked:'Their network already stops this attack. '+a.why.miss,
+      mitigated:'Their network was exposed, but their runbook had the right response. '+a.why.hit,
+      breach:'Their network was exposed and their runbook response was wrong. '+a.why.hit})[o]+'</p></div>'+
+    '<div class="reveal">'+
+      '<div class="rv"><span class="tag">Intel question · you answered '+(r.ans===a.red.a?'correctly':'wrongly')+'</span><p>'+esc(a.red.q)+'</p>'+(r.ans!==a.red.a?'<div class="why"><span class="h">You said: '+esc(a.red.o[r.ans])+'</span><p>'+esc(EXPL.q[a.id].red[r.ans])+'</p></div>':'')+'<p class="a">Answer: '+esc(a.red.o[a.red.a])+'</p><p class="muted">'+esc(a.red.e)+'</p></div>'+
+      '<div class="rv"><span class="tag">Their runbook · '+(o==='fizzle'||o==='blocked'?'not tested this time':(rbOk?'they answered correctly':'they answered wrongly'))+'</span><p>'+esc(a.blue.q)+'</p>'+((o==='mitigated'||o==='breach')&&!rbOk?'<div class="why"><span class="h">They said: '+esc(a.blue.o[G.opp.runbook[a.id]])+'</span><p>'+esc(EXPL.q[a.id].blue[G.opp.runbook[a.id]])+'</p></div>':'')+'<p class="a">Answer: '+esc(a.blue.o[a.blue.a])+'</p><p class="muted">'+esc(a.blue.e)+'</p></div>'+
+      '<div class="rv"><span class="tag">Best defence · '+esc(a.task)+'</span><p class="a">'+esc(R.label(Object.keys(a.fix)[0],a.fix[Object.keys(a.fix)[0]]))+'</p><p class="muted">'+esc(a.why.miss)+'</p></div>'+
+    '</div><div class="dykcard"><span class="ic">?</span><div><b>Did you know?</b> '+esc(EXPL.q[a.id].fact)+'</div></div><div class="row"><button class="btn" type="button" id="nextBtn">'+(Object.keys(G.outcomes).length>=G.perTeam?'Finish and get our result code':'Next attack')+'</button></div>';
+}
+function answer(oi){
+  const r=G.round; const a=R.ATTACKS.find(x=>x.id===r.id); const L=G.opp.loadout;
+  r.ans=oi;
+  let o;
+  if(oi!==a.red.a) o='fizzle';
+  else if(!a.vuln(L)) o='blocked';
+  else if(G.opp.runbook[a.id]===a.blue.a) o='mitigated';
+  else o='breach';
+  G.outcomes[a.id]=o; if(!G.played.includes(a.id)) G.played.push(a.id);
+  r.stage='reveal'; renderRound(); top(); save();
+}
+function useHint(){
+  const r=G.round; const a=R.ATTACKS.find(x=>x.id===r.id);
+  if(G.hints<1) return;
+  const wrong=a.red.o.map((_,i)=>i).filter(i=>i!==a.red.a && !r.elim.includes(i));
+  if(a.red.o.length-r.elim.length<=2){toast('Only two answers left already.');return;}
+  r.elim.push(wrong[0]); G.hints--; renderRound(); save();
+}
+
+/* ---------- Results ---------- */
+function renderResults(){
+  const code=K.encodeResult(G.side,G.outcomes); const t=K.tally(G.outcomes);
+  $('#myResult').textContent=code;
+  $('#myResultCap').textContent='Your attacks scored '+t.att+'. The other team defended for '+t.def+'.';
+  if(G.oppResult) renderFinal(); else $('#finalBox').innerHTML='';
+  const right=R.ATTACKS.filter(a=>G.runbook[a.id]===a.blue.a).length;
+  $('#rbReview').innerHTML='<p><b>'+right+' of 10</b> runbook answers correct.</p>'+R.ATTACKS.map(a=>{const c=G.runbook[a.id];const ok=c===a.blue.a;return '<div class="rbi" style="--c:'+(ok?'var(--ok)':'var(--bad)')+'"><span class="t">'+esc(a.t)+' · '+esc(a.task)+' · '+(ok?'correct':'wrong')+'</span><b>'+esc(a.blue.q)+'</b><span>You chose: '+esc(c===undefined?'(no answer)':a.blue.o[c])+'</span>'+(c!==undefined?'<span class="muted">'+esc(EXPL.q[a.id].blue[c])+'</span>':'')+(ok?'':'<span style="color:var(--ok);font-weight:600">Answer: '+esc(a.blue.o[a.blue.a])+'</span>')+'</div>';}).join('');
+  renderSheet();
+}
+$('#oppResBtn').addEventListener('click',loadOppRes);
+$('#oppRes').addEventListener('keydown',e=>{if(e.key==='Enter')loadOppRes();});
+function loadOppRes(){
+  const d=K.decodeResult($('#oppRes').value); const m=$('#oppResMsg');
+  if(d.err){m.className='msg bad';m.textContent=d.err;return;}
+  if(d.side===G.side){m.className='msg bad';m.textContent='That is your own team\'s result code. You need the other team\'s.';return;}
+  G.oppResult=d; m.className='msg ok'; m.textContent='Loaded.'; d.outcomes&&Object.keys(d.outcomes).forEach(k=>{ if(!G.played.includes(k)) G.played.push(k); });
+  renderFinal(); renderSheet(); save();
+}
+function renderFinal(){
+  const mine=K.tally(G.outcomes), theirs=K.tally(G.oppResult.outcomes);
+  const me=mine.att+theirs.def, them=theirs.att+mine.def;
+  const meN=G.name||SIDE[G.side]+' team', themN=SIDE[1-G.side]+' team';
+  $('#resTitle').textContent=me===them?'It\'s a draw':(me>them?meN+' win':themN+' win');
+  const against=Object.keys(G.oppResult.outcomes).map(id=>{const a=R.ATTACKS.find(x=>x.id===id);const o=G.oppResult.outcomes[id];const ok=G.runbook[id]===a.blue.a;return '<div class="lg"><span class="r">'+OUTT[o]+'</span><span><b>'+esc(a.t)+'</b>. '+(o==='breach'||o==='mitigated'?'Your runbook answer was '+(ok?'right':'wrong: the answer is "'+esc(a.blue.o[a.blue.a])+'"')+'.':o==='blocked'?'Your network already stopped it.':'Their intel answer was wrong.')+' Best defence: '+esc(R.label(Object.keys(a.fix)[0],a.fix[Object.keys(a.fix)[0]]))+'.</span><span class="pill '+({breach:'bad',mitigated:'warn',blocked:'ok',fizzle:'ok'})[o]+'">You +'+K.PTS[o][1]+'</span></div>';}).join('');
+  $('#finalBox').innerHTML='<div class="final"><div class="fteam" style="--c:'+COL[G.side]+'"><span class="eyebrow" style="color:'+COL[G.side]+'">Your team</span><h3>'+esc(meN)+'</h3><span class="tot">'+me+'</span><span class="br">Attacking '+mine.att+' + defending '+theirs.def+'</span></div><div class="fteam" style="--c:'+COL[1-G.side]+'"><span class="eyebrow" style="color:'+COL[1-G.side]+'">Other team</span><h3>'+themN+'</h3><span class="tot">'+them+'</span><span class="br">Attacking '+theirs.att+' + defending '+mine.def+'</span></div></div><div class="stack"><h4>Attacks on your network</h4><div class="log">'+(against||'<p class="muted">They played no attacks.</p>')+'</div></div>';
+  $('#oppResBox').style.display='none';
+}
+let sheetAll=false;
+function sheetItems(){ return R.ATTACKS.filter(a=>sheetAll||G.played.includes(a.id)); }
+function renderSheet(){
+  $('#sheet').innerHTML=sheetItems().map(a=>[['Intel',a.red],['Runbook',a.blue]].map(([t,q])=>'<div class="sq"><span class="t">'+esc(a.task)+'<br>'+t+'</span><span>'+esc(q.q)+'</span><span class="ca">'+esc(q.o[q.a])+'</span><span class="muted">'+esc(q.e)+'</span></div>').join('')).join('')||'<p class="muted">No questions played.</p>';
+  $('#allQ').textContent=sheetAll?'Show only questions played':'Show all 20 questions';
+}
+function sheetText(){
+  const L=['FOUNDRY HUB RED VS BLUE LIVE · ANSWER SHEET',''];
+  sheetItems().forEach(a=>{L.push(a.t.toUpperCase()+' ('+a.task+')');[['Intel',a.red],['Runbook',a.blue]].forEach(([t,q])=>{L.push('  '+t+': '+q.q);L.push('  Answer: '+q.o[q.a]);L.push('  Why: '+q.e);});L.push('  Best defence: '+R.label(Object.keys(a.fix)[0],a.fix[Object.keys(a.fix)[0]]));L.push('');});
+  return L.join('\n');
+}
+$('#allQ').addEventListener('click',()=>{sheetAll=!sheetAll;renderSheet();});
+$('#copySheet').addEventListener('click',()=>{const t=sheetText();const out=$('#sheetOut');out.value=t;try{navigator.clipboard.writeText(t).then(()=>toast('Answer sheet copied.'),()=>{out.classList.add('show');out.select();toast('Copy was blocked. Select the text and copy it.');});}catch(e){out.classList.add('show');out.select();}});
+let newArmed=false;
+$('#newGame').addEventListener('click',()=>{ if(!newArmed){newArmed=true;$('#newGame').textContent='Click again to clear this game';setTimeout(()=>{newArmed=false;$('#newGame').textContent='New game';},3000);return;} G=blank(); newArmed=false; $('#newGame').textContent='New game'; $('#oppResBox').style.display=''; $('#oppRes').value=''; $('#oppResMsg').textContent=''; renderJoin(); show('join'); });
+
+/* ---------- Events ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.side!==undefined){ G.side=Number(b.dataset.side); $('#joinMsg').textContent=''; renderJoin(); top(); save(); return; }
+  if(b.dataset.dk){ G.loadout[b.dataset.dk]=b.dataset.dv; renderBuild(); save(); return; }
+  if(b.dataset.rb){ G.runbook[b.dataset.rb]=Number(b.dataset.oi); b.closest('.ans').querySelectorAll('.an').forEach(x=>x.setAttribute('aria-pressed',x===b)); renderCredits(); save(); return; }
+  if(b.dataset.atk){ beginRound(b.dataset.atk); return; }
+  if(b.dataset.ans!==undefined && !b.disabled && G.round && G.round.stage==='red'){ answer(Number(b.dataset.ans)); return; }
+  if(b.id==='hintBtn'){ useHint(); return; }
+  if(b.id==='nextBtn'){ G.round=null; if(Object.keys(G.outcomes).length>=G.perTeam){ renderResults(); show('results'); } else { renderPick(); show('pick'); } return; }
+});
+document.addEventListener('keydown',e=>{
+  if(G.view!=='round'||!G.round||G.round.stage!=='red') return;
+  if(e.target.matches('input,select,textarea')) return;
+  const i=LETTERS.indexOf(e.key.toUpperCase()); if(i<0) return;
+  const btn=[...document.querySelectorAll('#roundMain .an')][i]; if(btn&&!btn.disabled) btn.click();
+});
+
+/* ---------- Boot ---------- */
+renderJoin();
+if(G.view==='build') renderBuild();
+if(G.view==='swap') renderSwap();
+if(G.view==='pick') renderPick();
+if(G.view==='round'&&G.round) renderRound();
+if(G.view==='results') renderResults();
+show(G.view);
+})();
+</script>
+</body>
+</html>
