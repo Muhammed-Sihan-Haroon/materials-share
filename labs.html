@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>Labs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@500;700&family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="ltop"></header>
+<main class="wrap">
+  <div id="app" hidden>
+    <h1 style="margin:0 0 6px">Labs</h1>
+    <p class="muted" style="margin-top:0">Interactive practicals that run in the browser. Add one to a module week with <b>Add lab</b> on the <a href="modules.html">Modules</a> page, so students open it from the module code, or share the link directly.</p>
+    <div id="labs"></div>
+  </div>
+</main>
+<script src="config.js"></script>
+<script src="shared.js"></script>
+<script src="gh.js"></script>
+<script src="lecturer.js"></script>
+<script src="labs.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === "text") e.textContent = v;
+      else if (k.startsWith("on")) e[k] = v;
+      else e.setAttribute(k, v === true ? "" : v);
+    }
+    e.append(...kids);
+    return e;
+  };
+  const abs = (rel) => new URL(rel, location.href).href;
+
+  function card(lab) {
+    const msg = el("p", { class: "muted", role: "status" });
+    const copy = async (url, what) => {
+      try { await navigator.clipboard.writeText(url); msg.textContent = `Copied the ${what} link.`; }
+      catch { msg.textContent = url; }
+    };
+    const rows = lab.modes.map((m) => el("tr", {},
+      el("td", {}, el("b", { text: m.t }), el("div", { class: "muted small", text: m.d })),
+      el("td", { class: "mono small" }, labUrl(lab, m.k)),
+      el("td", {}, el("span", { class: "actions" },
+        el("a", { class: "btn small", href: labUrl(lab, m.k), target: "_blank", rel: "noopener", text: "Open" }),
+        el("button", { type: "button", class: "btn ghost small", text: "Copy link", onclick: () => copy(abs(labUrl(lab, m.k)), m.t) })))));
+    return el("section", { class: "card lab-card", "data-lab": lab.id },
+      el("h2", { style: "margin-top:0", text: lab.title }),
+      el("p", { class: "muted", text: lab.about }),
+      el("div", { class: "tablewrap" }, el("table", { class: "lab-modes" },
+        el("thead", {}, el("tr", {}, el("th", { text: "Mode" }), el("th", { text: "Address" }), el("th", { text: "" }))),
+        el("tbody", {}, ...rows))),
+      el("p", { class: "actions", style: "margin-top:14px" },
+        el("a", { class: "btn", href: lab.path + lab.console, target: "_blank", rel: "noopener", text: "Open lecturer console" }),
+        el("span", { class: "hint", text: "Run-sheet clock, incident deck, leaderboard and model answers. Students can't open it from the lab menu without the lecturer key." })),
+      msg);
+  }
+
+  Lecturer.ready("labs").then(() => {
+    $("app").hidden = false;
+    const box = $("labs");
+    if (!(window.LABS || []).length) { box.append(el("div", { class: "card empty", text: "No labs yet." })); return; }
+    for (const lab of window.LABS) box.append(card(lab));
+  });
+})();
+</script>
+</body>
+</html>
