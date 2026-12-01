@@ -711,6 +711,42 @@ with sync_playwright() as p:
     M.click('section[data-week="4"] .wk-toggle')
     M.screenshot(path=SP + "/s-modules.png", full_page=True)
 
+    # ===== labs: listed on the Labs page, added to a module week, opened by students
+    saves[0] = int(M.get_attribute("#vSave", "data-saved") or 0)
+    M.click('section[data-week="4"] button:has-text("Add lab")')
+    M.wait_for_selector("#dlg[open] #dLabPick:not([hidden])", timeout=10000)
+    check(M.input_value("#dLabTitle").startswith("Foundry Hub Networking Lab"), "lab title is filled in from the lab")
+    M.select_option("#dLab", "networking|sim")
+    M.fill("#dLabNote", "Teams of 3-4, one laptop each.")
+    M.click("#dSave"); wait_saved()
+    w4 = M.text_content('section[data-week="4"]')
+    check("Lab" in w4 and "Network Simulation" in w4 and "Students open the lab" in w4, "lab added to week 4")
+    check(b"Network Simulation" not in open(f"{SITE}/m/{mid}/index.bin", "rb").read() and b"lab/networking" not in open(f"{SITE}/m/{mid}/index.bin", "rb").read(), "lab link stored encrypted in the module")
+    St.goto("http://localhost:8765/#" + mcode); St.reload(); St.wait_for_selector("#module:not([hidden])", timeout=20000)
+    if St.locator('#mWeeks a:has-text("Open lab")').count() == 0:
+        St.click('#mWeeks .wk-toggle:has-text("Functions")')
+    lab_a = St.locator('#mWeeks a:has-text("Open lab")')
+    check(lab_a.count() == 1 and lab_a.get_attribute("href") == "lab/networking/#sim" and lab_a.get_attribute("target") == "_blank", "students see Open lab for the right mode")
+    with St.expect_popup() as pop:
+        lab_a.click()
+    LP = pop.value
+    LP.wait_for_function("document.title.startsWith('Network Simulation')", timeout=20000)
+    LP.wait_for_selector("#frames iframe.on", timeout=10000)
+    check(LP.get_attribute("#frames iframe.on", "src") == "sim.html", "lab opens straight into the chosen mode")
+    LP.frame_locator("#frames iframe.on").locator("body").wait_for(timeout=20000)
+    check(LP.locator('a:has-text("Class materials")').count() == 1, "lab links back to the class materials site")
+    LP.close()
+    Lb = page(); Lb.goto("http://localhost:8765/labs.html")
+    Lb.wait_for_selector("#app:not([hidden])", timeout=20000)
+    lt = Lb.text_content("#labs")
+    check("Foundry Hub Networking Lab" in lt and "Red vs Blue Live" in lt and "lab/networking/#projector" in lt, "Labs page lists the lab and its modes")
+    check(Lb.get_attribute('a:has-text("Open lecturer console")', "href") == "lab/networking/lecturer.html", "Labs page links the lecturer console")
+    check(Lb.locator('nav a:has-text("Labs")').get_attribute("aria-current") == "page", "Labs is in the lecturer menu")
+    Lb.goto("http://localhost:8765/lab/networking/#lecturer")
+    Lb.wait_for_function("document.title.startsWith('Lecturer Console')", timeout=20000)
+    check(Lb.is_hidden("#keyrow"), "signed-in lecturer opens the lab console without the key")
+    Lb.close()
+
     # dashboard
     D = page(); D.goto("http://localhost:8765/dashboard.html")
     D.wait_for_selector("#app:not([hidden])", timeout=20000)
